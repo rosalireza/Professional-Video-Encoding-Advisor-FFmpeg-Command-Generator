@@ -1,0 +1,4411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Video Encoding Advisor — FFmpeg Engineering &amp; Command Studio</title>
+  <meta name="description" content="Standalone Video Encoding Advisor for media analysis, compression optimization, platform compatibility checks, and Windows FFmpeg command generation." />
+  <style>
+    /* ==========================================================================
+       1. DESIGN TOKENS & BASE RESET
+       ========================================================================== */
+    :root {
+      --bg-canvas: #0b0e14;
+      --bg-surface: #121722;
+      --bg-elevated: #181f2d;
+      --bg-code: #080b10;
+      --border-subtle: #1f2737;
+      --border-strong: #2e394f;
+      --text-primary: #eef2f8;
+      --text-secondary: #9aa7bd;
+      --text-muted: #69768d;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --accent-tint: rgba(59, 130, 246, 0.12);
+      --status-ok: #10b981;
+      --status-ok-bg: rgba(16, 185, 129, 0.12);
+      --status-warn: #f59e0b;
+      --status-warn-bg: rgba(245, 158, 11, 0.12);
+      --status-err: #ef4444;
+      --status-err-bg: rgba(239, 68, 68, 0.12);
+      --status-unk: #94a3b8;
+      --status-unk-bg: rgba(148, 163, 184, 0.12);
+      --radius-md: 8px;
+      --radius-lg: 10px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", ui-monospace, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      color-scheme: dark;
+    }
+
+    body {
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+
+    code, pre, .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ==========================================================================
+       2. TOP BAR & NAVIGATION
+       ========================================================================== */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(11, 14, 20, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .topbar-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 0 24px;
+      height: 58px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .brand {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+      white-space: nowrap;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand svg {
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .nav-list {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .nav-list::-webkit-scrollbar {
+      display: none;
+    }
+
+    .nav-btn {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 18px 12px 16px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .nav-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .nav-btn.active {
+      color: var(--text-primary);
+      border-bottom-color: var(--accent);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    /* ==========================================================================
+       3. BUTTONS & CONTROLS
+       ========================================================================== */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: var(--radius-md);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn:hover {
+      background: #20293b;
+      border-color: #3d4c68;
+    }
+
+    .btn:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
+    }
+
+    .btn-danger:hover {
+      background: rgba(239, 68, 68, 0.22);
+    }
+
+    .btn-sm {
+      padding: 5px 10px;
+      font-size: 12px;
+    }
+
+    /* ==========================================================================
+       4. WORKSPACE LAYOUT
+       ========================================================================== */
+    .workspace {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 24px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 410px;
+      gap: 24px;
+      align-items: start;
+    }
+
+    @media (max-width: 1120px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .workspace {
+        padding: 16px;
+      }
+      .topbar-inner {
+        padding: 0 16px;
+        gap: 12px;
+      }
+      .topbar-actions .btn-hide-sm {
+        display: none;
+      }
+    }
+
+    .panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .panel-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .panel-meta {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .section-intro {
+      margin-bottom: 18px;
+    }
+
+    .section-intro h1 {
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 4px;
+      letter-spacing: -0.01em;
+    }
+
+    .section-intro p {
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    /* ==========================================================================
+       5. FORMS, GRIDS & TOOLTIPS
+       ========================================================================== */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    @media (max-width: 760px) {
+      .grid-2, .grid-3, .grid-4 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field-full {
+      grid-column: 1 / -1;
+    }
+
+    .field-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    .label-with-tip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tip-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--text-muted);
+      font-size: 10px;
+      font-weight: 700;
+      cursor: help;
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .tip-btn:hover::after, .tip-btn:focus::after {
+      content: attr(data-tip);
+      position: absolute;
+      bottom: calc(100% + 6px);
+      left: 50%;
+      transform: translateX(-50%);
+      width: 240px;
+      background: #0a0d13;
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 400;
+      line-height: 1.45;
+      z-index: 60;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+      white-space: normal;
+      text-align: left;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    select,
+    textarea {
+      width: 100%;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      border-radius: var(--radius-md);
+      padding: 8px 10px;
+      font-family: inherit;
+      font-size: 13px;
+      transition: border-color 0.15s ease;
+    }
+
+    input[type="text"]:focus,
+    input[type="number"]:focus,
+    select:focus,
+    textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    select option:disabled {
+      color: #475569;
+    }
+
+    textarea {
+      resize: vertical;
+      min-height: 110px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .input-group {
+      display: flex;
+      gap: 6px;
+    }
+
+    .input-group > input {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .input-group > select {
+      width: 92px;
+      flex-shrink: 0;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .check-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      padding-top: 4px;
+    }
+
+    .check-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+
+    .check-label input[type="checkbox"],
+    .check-label input[type="radio"] {
+      width: 15px;
+      height: 15px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .segmented {
+      display: inline-flex;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .seg-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 5px 11px;
+      border-radius: 5px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .seg-btn.active {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
+    }
+
+    /* ==========================================================================
+       6. NOTES, ALERTS & DROPZONE
+       ========================================================================== */
+    .note-box {
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-canvas);
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.55;
+      margin-top: 10px;
+    }
+
+    .note-warn {
+      background: var(--status-warn-bg);
+      border-color: rgba(245, 158, 11, 0.35);
+      color: #fde68a;
+    }
+
+    .note-err {
+      background: var(--status-err-bg);
+      border-color: rgba(239, 68, 68, 0.35);
+      color: #fecaca;
+    }
+
+    .note-ok {
+      background: var(--status-ok-bg);
+      border-color: rgba(16, 185, 129, 0.35);
+      color: #a7f3d0;
+    }
+
+    .dropzone {
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-lg);
+      background: var(--bg-canvas);
+      padding: 26px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(59, 130, 246, 0.05);
+    }
+
+    .dropzone-title {
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .dropzone-sub {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    /* ==========================================================================
+       7. SIDEBAR SUMMARY & CODE BOX
+       ========================================================================== */
+    .sidebar-sticky {
+      position: sticky;
+      top: 76px;
+    }
+
+    .summary-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    .summary-table tr {
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .summary-table tr:last-child {
+      border-bottom: none;
+    }
+
+    .summary-table td {
+      padding: 7px 0;
+      vertical-align: top;
+    }
+
+    .summary-table td:first-child {
+      color: var(--text-muted);
+      width: 36%;
+    }
+
+    .summary-table td:last-child {
+      text-align: right;
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+    }
+
+    .cmd-pre {
+      background: var(--bg-code);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.6;
+      color: #e2e8f0;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 280px;
+      overflow-y: auto;
+      user-select: all;
+    }
+
+    /* ==========================================================================
+       8. ANALYSIS, PROFILES & PLATFORM MATRIX
+       ========================================================================== */
+    .profile-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    @media (max-width: 960px) {
+      .profile-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .profile-col {
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .profile-col.recommended {
+      border-color: rgba(59, 130, 246, 0.55);
+    }
+
+    .kv-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12px;
+    }
+
+    .kv-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 3px 0;
+      border-bottom: 1px solid rgba(31, 39, 55, 0.6);
+    }
+
+    .kv-row:last-child {
+      border-bottom: none;
+    }
+
+    .kv-row span:first-child {
+      color: var(--text-muted);
+    }
+
+    .kv-row span:last-child {
+      font-family: var(--font-mono);
+      color: var(--text-primary);
+      text-align: right;
+    }
+
+    .status-text {
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .status-compatible { color: var(--status-ok); }
+    .status-issue { color: var(--status-warn); }
+    .status-notrec { color: var(--status-err); }
+    .status-unknown { color: var(--status-unk); }
+
+    .platform-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    .platform-table th {
+      text-align: left;
+      padding: 9px 10px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      border-bottom: 1px solid var(--border-strong);
+      white-space: nowrap;
+    }
+
+    .platform-table td {
+      padding: 10px;
+      border-bottom: 1px solid var(--border-subtle);
+      vertical-align: top;
+    }
+
+    .platform-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    /* ==========================================================================
+       9. COMMAND EXPLAINER TABLE & COLLAPSIBLES
+       ========================================================================== */
+    .explain-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    .explain-table th {
+      text-align: left;
+      padding: 9px 10px;
+      color: var(--text-secondary);
+      border-bottom: 1px solid var(--border-strong);
+      font-weight: 600;
+    }
+
+    .explain-table td {
+      padding: 10px;
+      border-bottom: 1px solid var(--border-subtle);
+      vertical-align: top;
+      line-height: 1.5;
+    }
+
+    .explain-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    details.collapsible {
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      background: var(--bg-canvas);
+      padding: 10px 14px;
+      margin-top: 12px;
+    }
+
+    details.collapsible summary {
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    details.collapsible[open] summary {
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    /* ==========================================================================
+       10. CUSTOM MODAL & HELPERS
+       ========================================================================== */
+    .hidden {
+      display: none !important;
+    }
+
+    .divider {
+      border: none;
+      border-top: 1px solid var(--border-subtle);
+      margin: 16px 0;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 8, 13, 0.78);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 100;
+    }
+
+    .modal-box {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      max-width: 440px;
+      width: 100%;
+      padding: 20px;
+    }
+
+    .modal-title {
+      font-size: 16px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+
+    .modal-body {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-bottom: 18px;
+      line-height: 1.55;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .preset-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: 12px;
+    }
+
+    .preset-row:last-child {
+      border-bottom: none;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ========================================================================
+       TOP BAR
+       ======================================================================== -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+          <path d="M10 9l5 3-5 3V9z"></path>
+        </svg>
+        <span>Video Encoding Advisor</span>
+      </div>
+
+      <nav class="nav-list" aria-label="Primary Sections">
+        <button type="button" class="nav-btn active" data-tab="input">1. Input</button>
+        <button type="button" class="nav-btn" data-tab="video">2. Video</button>
+        <button type="button" class="nav-btn" data-tab="audio">3. Audio</button>
+        <button type="button" class="nav-btn" data-tab="filters">4. Filters</button>
+        <button type="button" class="nav-btn" data-tab="advanced">5. Advanced</button>
+        <button type="button" class="nav-btn" data-tab="analysis">6. Analysis</button>
+        <button type="button" class="nav-btn" data-tab="command">7. Command</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button type="button" class="btn btn-sm btn-hide-sm" id="btnTopDownloadHtml" title="Save this entire standalone application as an offline HTML file">Download HTML</button>
+        <button type="button" class="btn btn-sm btn-primary" id="btnTopCopy">Copy Command</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ========================================================================
+       MAIN WORKSPACE
+       ======================================================================== -->
+  <main class="workspace">
+
+    <!-- LEFT COLUMN: TAB PANELS -->
+    <div id="mainPanels">
+
+      <!-- ====================================================================
+           TAB 1: INPUT MEDIA ANALYZER
+           ==================================================================== -->
+      <section id="tab-input" class="tab-panel">
+        <div class="section-intro">
+          <h1>Input Media Analyzer</h1>
+          <p>Provide source properties via browser file selection, manual entry, or full FFprobe JSON inspection. Browsers cannot execute FFmpeg locally; commands generated here are ready to copy and run in your terminal.</p>
+        </div>
+
+        <!-- Method A: File Selection -->
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">A. Browser File Inspection</span>
+            <span class="panel-meta">MP4 · MKV · MOV · AVI · WebM · M4V</span>
+          </div>
+
+          <div class="dropzone" id="fileDropzone" tabindex="0" role="button" aria-label="Select or drop a video file">
+            <div class="dropzone-title">Drop a video file here or click to browse</div>
+            <div class="dropzone-sub">Reads locally in your browser without uploading. Extracts filename, file size, container, duration, dimensions, and aspect ratio when supported by your browser.</div>
+            <input type="file" id="fileInput" accept=".mp4,.mkv,.mov,.avi,.webm,.m4v,video/*" class="hidden" />
+          </div>
+          <div id="browserInspectResult" class="note-box hidden"></div>
+        </div>
+
+        <!-- Method C: FFprobe JSON Import -->
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">B. FFprobe JSON Import</span>
+            <button type="button" class="btn btn-sm" id="btnLoadSampleFfprobe">Load Sample JSON</button>
+          </div>
+          <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: 10px;">
+            For accurate codec, pixel format, color space, bit depth, frame rate, and multi-track audio metadata, run this command and paste the JSON output below:
+          </p>
+          <div style="display:flex; gap:8px; align-items:center; margin-bottom:10px;">
+            <code class="mono" style="flex:1; background:var(--bg-code); border:1px solid var(--border-subtle); padding:7px 10px; border-radius:6px; font-size:12px; overflow-x:auto; white-space:nowrap;" id="ffprobeCmdPreview">ffprobe -v error -show_format -show_streams -of json "input.mp4"</code>
+            <button type="button" class="btn btn-sm" id="btnCopyFfprobe">Copy</button>
+          </div>
+          <textarea id="ffprobeJsonInput" placeholder='Paste JSON from ffprobe -v error -show_format -show_streams -of json input.mp4 ...'></textarea>
+          <div style="display:flex; gap:8px; align-items:center; margin-top:10px;">
+            <button type="button" class="btn btn-primary btn-sm" id="btnParseFfprobe">Parse &amp; Populate Fields</button>
+            <button type="button" class="btn btn-sm" id="btnClearFfprobe">Clear</button>
+          </div>
+          <div id="ffprobeStatus" class="note-box hidden"></div>
+        </div>
+
+        <!-- Method B: Manual Input -->
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">C. Source Properties (Editable)</span>
+            <span class="panel-meta">All values feed Analysis &amp; Estimator</span>
+          </div>
+
+          <div class="grid-3">
+            <div class="field field-full">
+              <label class="field-label" for="srcInputPath">
+                <span class="label-with-tip">Input File Path
+                  <button type="button" class="tip-btn" data-tip="Supports Windows paths with spaces (e.g., C:\Videos\My Clip.mp4). Quoted automatically for CMD or PowerShell.">?</button>
+                </span>
+              </label>
+              <input type="text" id="srcInputPath" class="mono" value="C:\Videos\input.mp4" />
+            </div>
+
+            <div class="field field-full">
+              <label class="field-label" for="outPath">Output File Path (extension updates with container if left matched)</label>
+              <input type="text" id="outPath" class="mono" value="C:\Videos\output_encoded.mp4" />
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="srcDurationVal">Duration</label>
+              <div class="input-group">
+                <input type="text" id="srcDurationVal" class="mono" value="00:02:30" placeholder="150 or 00:02:30" />
+                <select id="srcDurationUnit">
+                  <option value="hms">HH:MM:SS</option>
+                  <option value="sec">seconds</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="srcFileSizeVal">Source File Size</label>
+              <div class="input-group">
+                <input type="number" id="srcFileSizeVal" class="mono" min="0" step="0.1" value="84.5" />
+                <select id="srcFileSizeUnit">
+                  <option value="MB">MB</option>
+                  <option value="GB">GB</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="srcContainer">Source Container</label>
+              <select id="srcContainer" class="mono">
+                <option value="mp4">mp4</option>
+                <option value="mkv">mkv</option>
+                <option value="mov">mov</option>
+                <option value="webm">webm</option>
+                <option value="avi">avi</option>
+                <option value="m4v">m4v</option>
+                <option value="unknown">unknown</option>
+              </select>
+            </div>
+          </div>
+
+          <hr class="divider" />
+          <div style="font-size:12px; font-weight:600; color:var(--text-secondary); margin-bottom:10px;">Source Video Stream</div>
+
+          <div class="grid-4">
+            <div class="field">
+              <label class="field-label" for="srcWidth">Width (px)</label>
+              <input type="number" id="srcWidth" class="mono" min="16" step="2" value="1920" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="srcHeight">Height (px)</label>
+              <input type="number" id="srcHeight" class="mono" min="16" step="2" value="1080" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="srcFps">Frame Rate (FPS)</label>
+              <input type="number" id="srcFps" class="mono" min="1" max="240" step="0.01" value="30" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="srcVideoCodec">Video Codec</label>
+              <select id="srcVideoCodec" class="mono">
+                <option value="h264">h264 (AVC)</option>
+                <option value="hevc">hevc (H.265)</option>
+                <option value="vp9">vp9</option>
+                <option value="av1">av1</option>
+                <option value="prores">prores</option>
+                <option value="mpeg4">mpeg4</option>
+                <option value="unknown">unknown</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="srcVideoBitrateVal">Video Bitrate</label>
+              <div class="input-group">
+                <input type="number" id="srcVideoBitrateVal" class="mono" min="0" step="10" value="4500" />
+                <select id="srcVideoBitrateUnit">
+                  <option value="kbps">kbps</option>
+                  <option value="Mbps">Mbps</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label class="field-label" for="srcPixFmt">Pixel Format</label>
+              <select id="srcPixFmt" class="mono">
+                <option value="yuv420p">yuv420p</option>
+                <option value="yuv422p">yuv422p</option>
+                <option value="yuv444p">yuv444p</option>
+                <option value="yuv420p10le">yuv420p10le</option>
+                <option value="yuv422p10le">yuv422p10le</option>
+                <option value="unknown">unknown</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label" for="srcColorSpace">Color Space</label>
+              <select id="srcColorSpace" class="mono">
+                <option value="bt709">bt709 (Rec.709 HD)</option>
+                <option value="smpte170m">bt601 / smpte170m (SD)</option>
+                <option value="bt2020nc">bt2020nc (HDR/UHD)</option>
+                <option value="unknown">unknown</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label" for="srcBitDepth">Bit Depth</label>
+              <select id="srcBitDepth" class="mono">
+                <option value="8">8-bit</option>
+                <option value="10">10-bit</option>
+                <option value="12">12-bit</option>
+                <option value="unknown">unknown</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label" for="srcProfile">Video Profile</label>
+              <input type="text" id="srcProfile" class="mono" value="High" placeholder="High, Main, Main 10..." />
+            </div>
+            <div class="field">
+              <label class="field-label" for="srcFrameCount">Frame Count (optional)</label>
+              <input type="number" id="srcFrameCount" class="mono" min="0" placeholder="Auto or exact" />
+            </div>
+          </div>
+
+          <hr class="divider" />
+          <div style="font-size:12px; font-weight:600; color:var(--text-secondary); margin-bottom:10px;">Source Audio Stream</div>
+
+          <div class="grid-4">
+            <div class="field">
+              <label class="field-label" for="srcAudioCodec">Audio Codec</label>
+              <select id="srcAudioCodec" class="mono">
+                <option value="aac">aac</option>
+                <option value="mp3">mp3</option>
+                <option value="opus">opus</option>
+                <option value="ac3">ac3</option>
+                <option value="flac">flac</option>
+                <option value="pcm_s16le">pcm</option>
+                <option value="none">none</option>
+                <option value="unknown">unknown</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label" for="srcAudioBitrateVal">Audio Bitrate</label>
+              <div class="input-group">
+                <input type="number" id="srcAudioBitrateVal" class="mono" min="0" step="8" value="192" />
+                <select id="srcAudioBitrateUnit">
+                  <option value="kbps">kbps</option>
+                  <option value="Mbps">Mbps</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label class="field-label" for="srcSampleRate">Sample Rate (Hz)</label>
+              <select id="srcSampleRate" class="mono">
+                <option value="48000">48000 Hz</option>
+                <option value="44100">44100 Hz</option>
+                <option value="96000">96000 Hz</option>
+                <option value="unknown">unknown</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label" for="srcChannels">Channels</label>
+              <select id="srcChannels" class="mono">
+                <option value="2">2 (Stereo)</option>
+                <option value="1">1 (Mono)</option>
+                <option value="6">6 (5.1 Surround)</option>
+                <option value="8">8 (7.1)</option>
+                <option value="0">0 (No Audio)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           TAB 2: VIDEO ENCODING SETTINGS
+           ==================================================================== -->
+      <section id="tab-video" class="tab-panel hidden">
+        <div class="section-intro">
+          <h1>Video Encoding Settings</h1>
+          <p>Select target codec, rate-control model, encoder preset, frame rate, resolution scaling, and pixel format.</p>
+        </div>
+
+        <!-- Build Encoder Support Verification -->
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">Target FFmpeg Build Capabilities</span>
+            <span class="panel-meta">Verify locally via <code class="mono">ffmpeg -encoders</code></span>
+          </div>
+          <p style="font-size:12px; color:var(--text-secondary); margin-bottom:10px;">
+            Only encoders enabled in your local FFmpeg build will appear active in the codec selector. Uncheck any encoder missing from your build.
+          </p>
+          <div class="check-group">
+            <label class="check-label"><input type="checkbox" id="cap_libx264" checked /> <span class="mono">libx264</span> (H.264)</label>
+            <label class="check-label"><input type="checkbox" id="cap_libx265" checked /> <span class="mono">libx265</span> (HEVC)</label>
+            <label class="check-label"><input type="checkbox" id="cap_libaom_av1" checked /> <span class="mono">libaom-av1</span> (AV1)</label>
+            <label class="check-label"><input type="checkbox" id="cap_libvpx_vp9" checked /> <span class="mono">libvpx-vp9</span> (VP9)</label>
+          </div>
+        </div>
+
+        <!-- A. Codec & B. Quality Control -->
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">A. Codec &amp; B. Quality Control</span>
+            <div class="segmented" role="tablist" aria-label="Quality Mode">
+              <button type="button" class="seg-btn active" data-qmode="simple">Simple Mode</button>
+              <button type="button" class="seg-btn" data-qmode="advanced">Advanced Mode</button>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label class="field-label" for="vidCodec">
+                <span class="label-with-tip">Video Encoder (-c:v)
+                  <button type="button" class="tip-btn" data-tip="Stream Copy (-c:v copy) copies compressed packets directly with zero generation loss, but cannot be combined with filters or scaling.">?</button>
+                </span>
+              </label>
+              <select id="vidCodec">
+                <option value="libx264">H.264 (libx264)</option>
+                <option value="libx265">H.265 / HEVC (libx265)</option>
+                <option value="libaom-av1">AV1 (libaom-av1)</option>
+                <option value="libvpx-vp9">VP9 (libvpx-vp9)</option>
+                <option value="copy">Stream Copy (copy — no re-encode)</option>
+              </select>
+            </div>
+
+            <!-- Simple Quality Tier -->
+            <div class="field" id="simpleQualityWrap">
+              <label class="field-label" for="simpleQuality">
+                <span class="label-with-tip">Quality Target (Simple)
+                  <button type="button" class="tip-btn" data-tip="Maps to codec-calibrated CRF values. CRF scales differ across H.264, H.265, VP9, and AV1.">?</button>
+                </span>
+              </label>
+              <select id="simpleQuality">
+                <option value="very_high">Very High (Archival / Near-Transparent)</option>
+                <option value="high">High (Crisp Quality)</option>
+                <option value="balanced" selected>Balanced (Recommended Default)</option>
+                <option value="medium">Medium (Smaller File)</option>
+                <option value="low_size">Low File Size (Aggressive Compression)</option>
+              </select>
+            </div>
+
+            <!-- Advanced Rate Control Mode -->
+            <div class="field hidden" id="advRateModeWrap">
+              <label class="field-label" for="advRateMode">
+                <span class="label-with-tip">Rate Control Mode
+                  <button type="button" class="tip-btn" data-tip="CRF targets constant perceptual quantization; ABR/Two-Pass target an average bitrate; CBR enforces strict bitrate + VBV bounds.">?</button>
+                </span>
+              </label>
+              <select id="advRateMode">
+                <option value="crf">CRF (Constant Rate Factor)</option>
+                <option value="abr">Average Bitrate (1-Pass ABR)</option>
+                <option value="twopass">Two-Pass VBR (Exact Target Size)</option>
+                <option value="cbr">Constant Bitrate (CBR + VBV)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Advanced Sub-fields -->
+          <div id="advRateParams" class="grid-3 hidden" style="margin-top:14px;">
+            <div class="field" id="crfInputWrap">
+              <label class="field-label" for="crfValue">
+                <span>CRF Value (<span id="crfRangeLabel" class="mono">0–51</span>)</span>
+                <span id="crfDisplay" class="mono" style="color:var(--accent);">23</span>
+              </label>
+              <input type="range" id="crfValue" min="0" max="51" step="1" value="23" />
+            </div>
+
+            <div class="field hidden" id="bitrateInputWrap">
+              <label class="field-label" for="targetVideoBitrate">Target Bitrate (kbps)</label>
+              <input type="number" id="targetVideoBitrate" class="mono" min="100" max="100000" step="50" value="2500" />
+            </div>
+
+            <div class="field" id="maxrateInputWrap">
+              <label class="field-label" for="maxrateKbps">
+                <span class="label-with-tip">Max Bitrate (-maxrate kbps)
+                  <button type="button" class="tip-btn" data-tip="Optional VBV peak bitrate cap in kbps. Requires Buffer Size (-bufsize). Leave empty for unconstrained CRF.">?</button>
+                </span>
+              </label>
+              <input type="number" id="maxrateKbps" class="mono" min="0" step="100" placeholder="Optional (e.g. 5000)" />
+            </div>
+
+            <div class="field" id="bufsizeInputWrap">
+              <label class="field-label" for="bufsizeKbps">
+                <span class="label-with-tip">Buffer Size (-bufsize kbps)
+                  <button type="button" class="tip-btn" data-tip="VBV decoder buffer size, typically 1x to 2x maxrate.">?</button>
+                </span>
+              </label>
+              <input type="number" id="bufsizeKbps" class="mono" min="0" step="100" placeholder="Optional (e.g. 10000)" />
+            </div>
+          </div>
+
+          <div id="qualityExplainNote" class="note-box"></div>
+        </div>
+
+        <!-- C. Encoding Preset -->
+        <div class="panel" id="presetPanel">
+          <div class="panel-header">
+            <span class="panel-title">C. Encoder Speed / Efficiency Preset</span>
+            <span class="panel-meta" id="presetCodecBadge">x264 / x265</span>
+          </div>
+
+          <div class="grid-2" id="x264PresetControls">
+            <div class="field">
+              <label class="field-label" for="x264Preset">
+                <span class="label-with-tip">Preset (-preset)
+                  <button type="button" class="tip-btn" data-tip="Slower presets spend more CPU time analyzing motion and macroblocks to achieve smaller files at the same CRF (or higher quality at the same bitrate).">?</button>
+                </span>
+              </label>
+              <select id="x264Preset" class="mono">
+                <option value="ultrafast">ultrafast</option>
+                <option value="superfast">superfast</option>
+                <option value="veryfast">veryfast</option>
+                <option value="faster">faster</option>
+                <option value="fast">fast</option>
+                <option value="medium" selected>medium (Default)</option>
+                <option value="slow">slow (Better compression)</option>
+                <option value="slower">slower</option>
+                <option value="veryslow">veryslow</option>
+              </select>
+            </div>
+            <div class="note-box" style="margin-top:0;">
+              <strong>Speed vs. Compression Trade-off:</strong> Under CRF mode, a slower preset does <em>not</em> automatically improve visible quality—it primarily reduces output file size for a given CRF, or preserves slightly more detail at a fixed bitrate, at the cost of encoding time.
+            </div>
+          </div>
+
+          <div class="grid-2 hidden" id="vp9PresetControls">
+            <div class="field">
+              <label class="field-label" for="vp9Deadline">VP9 Deadline (-deadline)</label>
+              <select id="vp9Deadline" class="mono">
+                <option value="good" selected>good (Recommended)</option>
+                <option value="best">best (Very slow)</option>
+                <option value="realtime">realtime (Fastest)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label" for="vp9CpuUsed">VP9 Speed (-cpu-used: 0=slowest, 5=fastest)</label>
+              <select id="vp9CpuUsed" class="mono">
+                <option value="0">0 (Slowest / Best efficiency)</option>
+                <option value="1">1</option>
+                <option value="2" selected>2 (Balanced)</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5 (Fastest)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-2 hidden" id="av1PresetControls">
+            <div class="field">
+              <label class="field-label" for="av1CpuUsed">AV1 Speed (-cpu-used: 0=slowest, 8=fastest)</label>
+              <select id="av1CpuUsed" class="mono">
+                <option value="2">2 (Archival, very slow)</option>
+                <option value="4" selected>4 (Balanced)</option>
+                <option value="6">6 (Practical speed)</option>
+                <option value="8">8 (Fastest)</option>
+              </select>
+            </div>
+            <div class="note-box" style="margin-top:0;">
+              <strong>libaom-av1 Preset System:</strong> libaom-av1 uses numeric <code class="mono">-cpu-used</code> (0–8) instead of x264 string presets. Values 4–6 are typical for desktop encoding.
+            </div>
+          </div>
+        </div>
+
+        <!-- D. Frame Rate, E. Resolution, F. Pixel Format -->
+        <div class="panel" id="geometryPanel">
+          <div class="panel-header">
+            <span class="panel-title">D. Frame Rate, E. Resolution &amp; F. Pixel Format</span>
+            <span class="panel-meta">Output Geometry &amp; Chroma Sampling</span>
+          </div>
+
+          <div class="grid-3">
+            <div class="field">
+              <label class="field-label" for="targetFpsMode">Frame Rate</label>
+              <select id="targetFpsMode">
+                <option value="original">Keep Original</option>
+                <option value="60">60 FPS</option>
+                <option value="50">50 FPS</option>
+                <option value="30">30 FPS</option>
+                <option value="25">25 FPS</option>
+                <option value="24">24 FPS</option>
+                <option value="20">20 FPS</option>
+                <option value="15">15 FPS</option>
+                <option value="custom">Custom FPS</option>
+              </select>
+            </div>
+
+            <div class="field hidden" id="customFpsWrap">
+              <label class="field-label" for="customFpsVal">Custom FPS</label>
+              <input type="number" id="customFpsVal" class="mono" min="1" max="240" step="0.01" value="30" />
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="targetResMode">Resolution</label>
+              <select id="targetResMode">
+                <option value="original">Keep Original</option>
+                <option value="7680x4320">8K (7680×4320)</option>
+                <option value="3840x2160">4K UHD (3840×2160)</option>
+                <option value="2560x1440">1440p QHD (2560×1440)</option>
+                <option value="1920x1080">1080p Full HD (1920×1080)</option>
+                <option value="1280x720">720p HD (1280×720)</option>
+                <option value="854x480">480p SD (854×480)</option>
+                <option value="custom">Custom Width × Height</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="targetPixFmt">Pixel Format (-pix_fmt)</label>
+              <select id="targetPixFmt" class="mono">
+                <option value="yuv420p">yuv420p (8-bit 4:2:0 — Maximum compatibility)</option>
+                <option value="yuv422p">yuv422p (8-bit 4:2:2 — Editing/Broadcast)</option>
+                <option value="yuv444p">yuv444p (8-bit 4:4:4 — Screen/Text)</option>
+                <option value="yuv420p10le">yuv420p10le (10-bit 4:2:0 — Reduced banding)</option>
+                <option value="auto">Auto / Keep Source</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="customResWrap" class="grid-2 hidden" style="margin-top:12px;">
+            <div class="field">
+              <label class="field-label" for="customResW">Custom Width (px)</label>
+              <input type="number" id="customResW" class="mono" min="16" step="2" value="1280" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="customResH">Custom Height (px)</label>
+              <input type="number" id="customResH" class="mono" min="16" step="2" value="720" />
+            </div>
+          </div>
+
+          <div id="scalingBehaviorWrap" class="grid-2 hidden" style="margin-top:12px;">
+            <div class="field">
+              <label class="field-label" for="scaleBehavior">Scaling Behavior</label>
+              <select id="scaleBehavior">
+                <option value="keep_ar">Maintain Aspect Ratio (fit within width)</option>
+                <option value="force">Force Exact Dimensions (may stretch)</option>
+              </select>
+            </div>
+            <div class="field" style="justify-content:flex-end;">
+              <label class="check-label">
+                <input type="checkbox" id="evenDimensions" checked />
+                <span>Enforce even dimensions (-2) for 4:2:0 encoders</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="note-box">
+            <strong>Engineering Notes:</strong> Changing FPS via <code class="mono">-vf fps=...</code> drops or duplicates frames while keeping video duration identical—unlike playback-speed filters (<code class="mono">setpts</code>) which alter duration. Pixel format <code class="mono">yuv420p</code> is required by most hardware decoders, browsers, and mobile apps; 10-bit (<code class="mono">yuv420p10le</code>) reduces gradient banding but lowers compatibility with older players.
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           TAB 3: AUDIO SETTINGS
+           ==================================================================== -->
+      <section id="tab-audio" class="tab-panel hidden">
+        <div class="section-intro">
+          <h1>Audio Encoding &amp; Stream Mapping</h1>
+          <p>Configure audio codec, bitrate, sample rate, channel layout, volume gain, or multi-stream selection independently.</p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">Audio Codec &amp; Quality</span>
+            <span class="panel-meta">Audio size &amp; container compatibility</span>
+          </div>
+
+          <div class="grid-3">
+            <div class="field">
+              <label class="field-label" for="audCodec">Audio Mode (-c:a)</label>
+              <select id="audCodec">
+                <option value="aac">AAC (aac — Best universal compatibility)</option>
+                <option value="copy">Copy Original (copy — Zero loss)</option>
+                <option value="mp3">MP3 (libmp3lame)</option>
+                <option value="opus">Opus (libopus — High efficiency)</option>
+                <option value="flac">FLAC (flac — Lossless)</option>
+                <option value="ac3">AC3 (ac3 — Dolby Digital)</option>
+                <option value="none">Remove Audio (-an)</option>
+              </select>
+            </div>
+
+            <div class="field" id="audBitrateWrap">
+              <label class="field-label" for="audBitrate">Audio Bitrate (-b:a)</label>
+              <select id="audBitrate" class="mono">
+                <option value="64">64 kbps (Voice / Low)</option>
+                <option value="96">96 kbps</option>
+                <option value="128">128 kbps (Standard Stereo)</option>
+                <option value="160">160 kbps</option>
+                <option value="192" selected>192 kbps (High Quality)</option>
+                <option value="256">256 kbps</option>
+                <option value="320">320 kbps (Near-transparent lossy)</option>
+                <option value="448">448 kbps (5.1 AC3)</option>
+                <option value="640">640 kbps (5.1 Surround)</option>
+              </select>
+            </div>
+
+            <div class="field" id="audSampleRateWrap">
+              <label class="field-label" for="audSampleRate">Sample Rate (-ar)</label>
+              <select id="audSampleRate" class="mono">
+                <option value="original">Keep Original</option>
+                <option value="44100">44100 Hz</option>
+                <option value="48000">48000 Hz (Video Standard)</option>
+                <option value="96000">96000 Hz</option>
+              </select>
+            </div>
+
+            <div class="field" id="audChannelsWrap">
+              <label class="field-label" for="audChannels">Channels (-ac)</label>
+              <select id="audChannels">
+                <option value="original">Keep Original</option>
+                <option value="1">Mono (1 ch)</option>
+                <option value="2">Stereo (2 ch)</option>
+                <option value="6">5.1 Surround (6 ch)</option>
+              </select>
+            </div>
+
+            <div class="field" id="audVolumeWrap">
+              <label class="field-label" for="audVolume">
+                <span>Volume Adjustment: <span id="audVolumeVal" class="mono" style="color:var(--accent);">0 dB (1.00x)</span></span>
+              </label>
+              <input type="range" id="audVolume" min="-12" max="12" step="1" value="0" />
+            </div>
+
+            <div class="field" id="audStreamWrap">
+              <label class="field-label" for="audStreamSelect">Audio Stream Selection (-map)</label>
+              <select id="audStreamSelect" class="mono">
+                <option value="all_opt">All audio streams (0:a?)</option>
+                <option value="0:a:0">First audio track (0:a:0)</option>
+                <option value="0:a:1">Second audio track (0:a:1)</option>
+                <option value="multi">Select multiple tracks...</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="multiAudioTracksWrap" class="hidden" style="margin-top:14px;">
+            <div style="font-size:12px; color:var(--text-secondary); margin-bottom:6px;">Select Audio Streams to Include (maps in order):</div>
+            <div class="check-group" id="multiAudioTrackCheckboxes">
+              <label class="check-label"><input type="checkbox" class="multi-aud-chk" value="0:a:0" checked /> Track 0 (0:a:0)</label>
+              <label class="check-label"><input type="checkbox" class="multi-aud-chk" value="0:a:1" /> Track 1 (0:a:1)</label>
+              <label class="check-label"><input type="checkbox" class="multi-aud-chk" value="0:a:2" /> Track 2 (0:a:2)</label>
+            </div>
+          </div>
+
+          <div class="note-box">
+            <strong>Audio Trade-offs:</strong> Audio bitrate directly adds to total file size (e.g., 192 kbps adds ~1.44 MB/minute; 5.1 surround requires 384–640 kbps in AC3/AAC). Opus offers superior quality per bit, while AAC in MP4 remains the safest choice for browsers, iOS, and social platforms.
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           TAB 4: TRIMMING, FILTERS & THUMBNAIL
+           ==================================================================== -->
+      <section id="tab-filters" class="tab-panel hidden">
+        <div class="section-intro">
+          <h1>Trimming, Video Filters &amp; Thumbnail Extraction</h1>
+          <p>Configure time-range trimming, ordered <code class="mono">-vf</code> filter chains, and standalone frame-extraction commands.</p>
+        </div>
+
+        <!-- Trimming -->
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">Time Trimming</span>
+            <span class="panel-meta">Fast Keyframe vs. Frame-Accurate</span>
+          </div>
+
+          <div class="grid-3">
+            <div class="field">
+              <label class="field-label" for="trimStart">Start Time (-ss)</label>
+              <input type="text" id="trimStart" class="mono" placeholder="00:00:10 or 10" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="trimEnd">End Time (-to)</label>
+              <input type="text" id="trimEnd" class="mono" placeholder="00:00:45 or 45" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="trimDuration">Duration (-t, overrides End)</label>
+              <input type="text" id="trimDuration" class="mono" placeholder="00:00:35 or 35" />
+            </div>
+
+            <div class="field field-full">
+              <label class="field-label" for="seekMode">Seeking Accuracy Mode</label>
+              <select id="seekMode">
+                <option value="fast">Fast Keyframe Seeking (-ss before -i — instant, snaps to nearest keyframe on copy)</option>
+                <option value="accurate">Accurate Seeking (-ss after -i — frame-accurate when re-encoding)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="note-box">
+            <strong>Seeking Distinction:</strong> Placing <code class="mono">-ss</code> before <code class="mono">-i</code> jumps immediately via demuxer keyframes (fast, ideal for Stream Copy, though start points may shift slightly to the preceding keyframe). Placing <code class="mono">-ss</code> after <code class="mono">-i</code> decodes frames sequentially up to the exact timestamp, which requires re-encoding (<code class="mono">-c:v libx264</code>, etc.) for frame accuracy.
+          </div>
+        </div>
+
+        <!-- Video Filters -->
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">Video Filters (<code class="mono">-vf</code>)</span>
+            <button type="button" class="btn btn-sm" id="btnResetFilters">Reset Filters</button>
+          </div>
+
+          <div class="grid-4">
+            <div class="field">
+              <label class="field-label" for="fltCropPreset">Crop Preset</label>
+              <select id="fltCropPreset">
+                <option value="none">No Crop</option>
+                <option value="16_9">Center 16:9</option>
+                <option value="9_16">Center 9:16 (Vertical)</option>
+                <option value="1_1">Center 1:1 (Square)</option>
+                <option value="custom">Custom (w:h:x:y)</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="fltRotate">Rotation</label>
+              <select id="fltRotate">
+                <option value="none">None</option>
+                <option value="90cw">90° Clockwise (transpose=1)</option>
+                <option value="90ccw">90° Counter-CW (transpose=2)</option>
+                <option value="180">180° (transpose=2,transpose=2)</option>
+              </select>
+            </div>
+
+            <div class="field" style="justify-content:flex-end;">
+              <label class="check-label"><input type="checkbox" id="fltHflip" /> Horizontal Flip (hflip)</label>
+            </div>
+
+            <div class="field" style="justify-content:flex-end;">
+              <label class="check-label"><input type="checkbox" id="fltVflip" /> Vertical Flip (vflip)</label>
+            </div>
+          </div>
+
+          <div id="customCropWrap" class="grid-4 hidden" style="margin-top:12px;">
+            <div class="field">
+              <label class="field-label" for="cropW">Crop Width</label>
+              <input type="text" id="cropW" class="mono" value="1280" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="cropH">Crop Height</label>
+              <input type="text" id="cropH" class="mono" value="720" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="cropX">Offset X</label>
+              <input type="text" id="cropX" class="mono" value="(iw-ow)/2" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="cropY">Offset Y</label>
+              <input type="text" id="cropY" class="mono" value="(ih-oh)/2" />
+            </div>
+          </div>
+
+          <hr class="divider" />
+
+          <div class="grid-3">
+            <div class="field">
+              <label class="field-label" for="fltBrightness">
+                <span>Brightness</span>
+                <span id="fltBrightnessVal" class="mono" style="color:var(--accent);">0.00</span>
+              </label>
+              <input type="range" id="fltBrightness" min="-0.5" max="0.5" step="0.05" value="0" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="fltContrast">
+                <span>Contrast</span>
+                <span id="fltContrastVal" class="mono" style="color:var(--accent);">1.00</span>
+              </label>
+              <input type="range" id="fltContrast" min="0.5" max="2.0" step="0.05" value="1" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="fltSaturation">
+                <span>Saturation</span>
+                <span id="fltSaturationVal" class="mono" style="color:var(--accent);">1.00</span>
+              </label>
+              <input type="range" id="fltSaturation" min="0" max="2.5" step="0.05" value="1" />
+            </div>
+          </div>
+
+          <div class="check-group" style="margin-top:12px;">
+            <label class="check-label"><input type="checkbox" id="fltGrayscale" /> Grayscale (<code class="mono">format=gray</code>)</label>
+            <label class="check-label"><input type="checkbox" id="fltDenoise" /> Denoise (<code class="mono">hqdn3d</code>)</label>
+            <label class="check-label"><input type="checkbox" id="fltSharpen" /> Sharpen (<code class="mono">unsharp</code>)</label>
+          </div>
+        </div>
+
+        <!-- Cover / Thumbnail Extractor -->
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">Cover / Thumbnail Extraction (Separate Command)</span>
+            <label class="check-label"><input type="checkbox" id="thumbEnabled" /> Enable Thumbnail Command</label>
+          </div>
+
+          <div id="thumbControls" class="grid-3 hidden">
+            <div class="field">
+              <label class="field-label" for="thumbTime">Frame Timestamp (-ss)</label>
+              <input type="text" id="thumbTime" class="mono" value="00:00:05" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="thumbFormat">Image Format</label>
+              <select id="thumbFormat" class="mono">
+                <option value="jpg">JPG (-q:v 2 high quality)</option>
+                <option value="png">PNG (Lossless)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label" for="thumbFilename">Output Thumbnail File</label>
+              <input type="text" id="thumbFilename" class="mono" value="C:\Videos\thumbnail.jpg" />
+            </div>
+          </div>
+
+          <div class="note-box">
+            <strong>External Thumbnail vs. Embedded Cover:</strong> Extracting a frame writes a standalone <code class="mono">.jpg</code> or <code class="mono">.png</code> image file via a separate FFmpeg command (<code class="mono">-frames:v 1</code>). Embedding cover artwork inside an MP4/MKV container requires attaching an extra image input with <code class="mono">-disposition:v:1 attached_pic</code>.
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           TAB 5: ADVANCED SETTINGS
+           ==================================================================== -->
+      <section id="tab-advanced" class="tab-panel hidden">
+        <div class="section-intro">
+          <h1>Advanced Container, GOP &amp; Stream Options</h1>
+          <p>Fine-tune GOP structure, encoder tuning, container muxing, metadata, subtitles, and custom flags. Unsupported flags for the active codec are automatically hidden.</p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">Container, Muxing &amp; Streams</span>
+            <span class="panel-meta">MP4 · MKV · WebM · MOV</span>
+          </div>
+
+          <div class="grid-3">
+            <div class="field">
+              <label class="field-label" for="outContainer">Output Container</label>
+              <select id="outContainer" class="mono">
+                <option value="mp4">MP4 (.mp4)</option>
+                <option value="mkv">Matroska (.mkv)</option>
+                <option value="webm">WebM (.webm)</option>
+                <option value="mov">QuickTime (.mov)</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="advSubtitles">
+                <span class="label-with-tip">Subtitle Handling
+                  <button type="button" class="tip-btn" data-tip="Prevents silently losing subtitle tracks. Choose Copy (-c:s copy), first subtitle stream, or explicit removal (-sn).">?</button>
+                </span>
+              </label>
+              <select id="advSubtitles">
+                <option value="copy_all">Keep &amp; Copy Subtitles (-map 0:s? -c:s copy)</option>
+                <option value="first">Keep First Subtitle Only (-map 0:s:0? -c:s copy)</option>
+                <option value="remove">Remove Subtitles (-sn)</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="advMetadata">Metadata Handling</label>
+              <select id="advMetadata">
+                <option value="preserve">Preserve Metadata (-map_metadata 0)</option>
+                <option value="strip">Strip Metadata (-map_metadata -1)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="check-group" style="margin-top:14px;">
+            <label class="check-label" id="faststartWrap">
+              <input type="checkbox" id="advFaststart" checked />
+              <span>Web Faststart (<code class="mono">-movflags +faststart</code>)</span>
+            </label>
+            <label class="check-label" id="hvc1Wrap">
+              <input type="checkbox" id="advHvc1Tag" checked />
+              <span>Apple / Browser HEVC Tag (<code class="mono">-tag:v hvc1</code>)</span>
+            </label>
+            <label class="check-label">
+              <input type="checkbox" id="advOverwrite" />
+              <span>Force Overwrite Output (<code class="mono">-y</code>)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="panel" id="advCodecPanel">
+          <div class="panel-header">
+            <span class="panel-title">Encoder GOP, Profile, Level &amp; Threads</span>
+            <span class="panel-meta" id="advCodecScopeLabel">Active for libx264</span>
+          </div>
+
+          <div class="grid-4">
+            <div class="field">
+              <label class="field-label" for="advGop">
+                <span class="label-with-tip">GOP Size (-g)
+                  <button type="button" class="tip-btn" data-tip="Maximum frames between keyframes (I-frames). E.g., 60 for a 2-second keyframe interval at 30 FPS.">?</button>
+                </span>
+              </label>
+              <input type="number" id="advGop" class="mono" min="0" placeholder="Auto (e.g. 60)" />
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="advKeyframeSec">
+                <span class="label-with-tip">Keyframe Interval (sec)
+                  <button type="button" class="tip-btn" data-tip="Helper: multiplies seconds by target FPS to set GOP size (-g) automatically.">?</button>
+                </span>
+              </label>
+              <input type="number" id="advKeyframeSec" class="mono" min="0" step="0.5" placeholder="e.g. 2" />
+            </div>
+
+            <div class="field" id="advBfWrap">
+              <label class="field-label" for="advBframes">B-Frames (-bf)</label>
+              <input type="number" id="advBframes" class="mono" min="0" max="16" placeholder="Default" />
+            </div>
+
+            <div class="field" id="advRefsWrap">
+              <label class="field-label" for="advRefs">Reference Frames (-refs)</label>
+              <input type="number" id="advRefs" class="mono" min="1" max="16" placeholder="Default" />
+            </div>
+
+            <div class="field" id="advTuneWrap">
+              <label class="field-label" for="advTune">Tune (-tune)</label>
+              <select id="advTune" class="mono">
+                <option value="none">None</option>
+                <option value="film">film</option>
+                <option value="animation">animation</option>
+                <option value="grain">grain</option>
+                <option value="stillimage">stillimage</option>
+                <option value="fastdecode">fastdecode</option>
+                <option value="zerolatency">zerolatency</option>
+              </select>
+            </div>
+
+            <div class="field" id="advProfileWrap">
+              <label class="field-label" for="advProfile">Profile (-profile:v)</label>
+              <select id="advProfile" class="mono">
+                <option value="auto">Auto</option>
+                <option value="baseline">baseline</option>
+                <option value="main">main</option>
+                <option value="high">high</option>
+                <option value="main10">main10</option>
+              </select>
+            </div>
+
+            <div class="field" id="advLevelWrap">
+              <label class="field-label" for="advLevel">Level (-level:v)</label>
+              <select id="advLevel" class="mono">
+                <option value="auto">Auto</option>
+                <option value="3.1">3.1</option>
+                <option value="4.0">4.0</option>
+                <option value="4.1">4.1</option>
+                <option value="4.2">4.2</option>
+                <option value="5.0">5.0</option>
+                <option value="5.1">5.1</option>
+                <option value="5.2">5.2</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="advThreads">Threads (-threads)</label>
+              <input type="number" id="advThreads" class="mono" min="0" max="128" placeholder="0 (Auto)" />
+            </div>
+          </div>
+
+          <div class="field" style="margin-top:14px;">
+            <label class="field-label" for="advCustomArgs">Custom Extra FFmpeg Output Arguments</label>
+            <input type="text" id="advCustomArgs" class="mono" placeholder='Optional e.g. -x264-params "aq-mode=3"' />
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           TAB 6: SMART ANALYSIS, 3 PROFILES, COMPATIBILITY & ESTIMATOR
+           ==================================================================== -->
+      <section id="tab-analysis" class="tab-panel hidden">
+        <div class="section-intro">
+          <h1>Smart Analysis Engine &amp; Platform Advisor</h1>
+          <p>Goal-driven recommendations, automated sanity diagnostics, editable platform compatibility assumptions, and transparent output size estimation.</p>
+        </div>
+
+        <!-- A & B: Goals and Priorities -->
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">A. Goal &amp; Optimization Priorities</span>
+            <span class="panel-meta">Tailors the 3 recommended profiles</span>
+          </div>
+
+          <div class="grid-3">
+            <div class="field">
+              <label class="field-label" for="anaGoal">Intended Use / Platform</label>
+              <select id="anaGoal">
+                <option value="youtube">YouTube</option>
+                <option value="instagram">Instagram</option>
+                <option value="telegram">Telegram</option>
+                <option value="whatsapp">WhatsApp</option>
+                <option value="web">Website / Web Streaming</option>
+                <option value="archive">Video Archiving</option>
+                <option value="editing">Professional Editing</option>
+                <option value="sharing">General Sharing</option>
+                <option value="minsize">Minimum File Size</option>
+                <option value="custom">Custom Goal</option>
+              </select>
+            </div>
+
+            <div class="field hidden" id="customGoalWrap">
+              <label class="field-label" for="anaCustomGoalText">Custom Goal Description</label>
+              <input type="text" id="anaCustomGoalText" placeholder="e.g. LMS course video" />
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="anaTargetSizeMb">Target File Size Limit (MB, optional)</label>
+              <input type="number" id="anaTargetSizeMb" class="mono" min="1" step="1" placeholder="e.g. 25" />
+            </div>
+          </div>
+
+          <div style="margin-top:14px; font-size:12px; color:var(--text-secondary); margin-bottom:6px;">Select Priorities:</div>
+          <div class="check-group">
+            <label class="check-label"><input type="checkbox" class="pri-chk" value="quality" checked /> Preserve visual quality</label>
+            <label class="check-label"><input type="checkbox" class="pri-chk" value="size" /> Reduce file size</label>
+            <label class="check-label"><input type="checkbox" class="pri-chk" value="speed" /> Minimize encoding time</label>
+            <label class="check-label"><input type="checkbox" class="pri-chk" value="compat" checked /> Maintain compatibility</label>
+            <label class="check-label"><input type="checkbox" class="pri-chk" value="target_size" /> Meet target file size</label>
+            <label class="check-label"><input type="checkbox" class="pri-chk" value="keep_fps" /> Preserve original FPS</label>
+            <label class="check-label"><input type="checkbox" class="pri-chk" value="keep_res" /> Preserve original resolution</label>
+          </div>
+        </div>
+
+        <!-- C. Automatic Analysis -->
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">B. Automatic Diagnostic Findings</span>
+            <span class="panel-meta">Rule-based audit of Source vs. Current Config</span>
+          </div>
+          <div id="autoAnalysisFindings" style="display:flex; flex-direction:column; gap:8px;"></div>
+          <div class="note-box">
+            <strong>Metadata Limitation Disclosure:</strong> Automated analysis relies solely on container and stream metadata (dimensions, bitrate, codec, FPS, pixel format). Metadata cannot measure motion complexity, film grain, dark-scene noise, or pre-existing compression artifacts; visually inspect test clips before batch encoding.
+          </div>
+        </div>
+
+        <!-- D & E. Three Recommended Profiles -->
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">C. Recommended Encoding Profiles</span>
+            <span class="panel-meta">Fact vs. Heuristic vs. Estimate</span>
+          </div>
+          <div class="profile-grid" id="recommendedProfilesGrid"></div>
+        </div>
+
+        <!-- 9. Platform Compatibility Advisor -->
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">D. Platform Compatibility Advisor</span>
+            <button type="button" class="btn btn-sm" id="btnTogglePlatformEditor">Edit Platform Assumptions</button>
+          </div>
+          <p style="font-size:12px; color:var(--text-secondary); margin-bottom:12px;">
+            Evaluates your <strong>current output settings</strong> against editable local platform assumption profiles. Official platform limits change frequently and often re-encode uploads server-side; offline entries below are labeled as configurable assumptions rather than live verified API limits.
+          </p>
+
+          <div style="overflow-x:auto;">
+            <table class="platform-table">
+              <thead>
+                <tr>
+                  <th>Platform</th>
+                  <th>Status</th>
+                  <th>Scope &amp; Basis</th>
+                  <th>Findings &amp; Technical Notes</th>
+                </tr>
+              </thead>
+              <tbody id="platformMatrixBody"></tbody>
+            </table>
+          </div>
+
+          <details class="collapsible hidden" id="platformEditorPanel" open>
+            <summary>
+              <span>Editable Platform Profile Configuration (JSON)</span>
+              <span style="font-size:11px; color:var(--text-muted);">Modify limits and click Save</span>
+            </summary>
+            <textarea id="platformJsonEditor" style="min-height:170px;"></textarea>
+            <div style="display:flex; gap:8px; margin-top:10px;">
+              <button type="button" class="btn btn-primary btn-sm" id="btnSavePlatforms">Apply Platform Profiles</button>
+              <button type="button" class="btn btn-sm" id="btnResetPlatforms">Restore Default Profiles</button>
+            </div>
+            <div id="platformEditorStatus" class="note-box hidden"></div>
+          </details>
+        </div>
+
+        <!-- 10. Output Size Estimator & Target File Size Calculator -->
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">E. Output Size Estimator &amp; Target Bitrate Calculator</span>
+            <span class="panel-meta">Formula: (Video + Audio) × Duration</span>
+          </div>
+
+          <div class="grid-2">
+            <div>
+              <div style="font-size:13px; font-weight:600; margin-bottom:8px;">Current Configuration Estimate</div>
+              <div id="sizeEstimatorDetails" class="kv-list"></div>
+
+              <div class="field" id="crfAssumedBitrateWrap" style="margin-top:12px;">
+                <label class="field-label" for="assumedCrfBitrate">
+                  <span class="label-with-tip">Expected Avg Video Bitrate for CRF Estimate (kbps)
+                    <button type="button" class="tip-btn" data-tip="CRF does not target a fixed bitrate. Adjust this assumption to model low-, medium-, or high-motion scenes.">?</button>
+                  </span>
+                </label>
+                <div class="input-group">
+                  <input type="number" id="assumedCrfBitrate" class="mono" min="100" step="50" value="2200" />
+                  <button type="button" class="btn btn-sm" id="btnAutoGuessCrfBitrate">Auto Guess</button>
+                </div>
+              </div>
+              <div id="crfUncertaintyNote" class="note-box"></div>
+            </div>
+
+            <div>
+              <div style="font-size:13px; font-weight:600; margin-bottom:8px;">Target File-Size Calculator</div>
+              <div class="grid-2">
+                <div class="field">
+                  <label class="field-label" for="calcMaxSizeMb">Max File Size (MB)</label>
+                  <input type="number" id="calcMaxSizeMb" class="mono" min="1" step="1" value="25" />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="calcOverheadPct">Container Overhead (%)</label>
+                  <input type="number" id="calcOverheadPct" class="mono" min="0" max="15" step="0.5" value="2" />
+                </div>
+              </div>
+              <div id="targetCalcResult" class="note-box" style="margin-top:12px;"></div>
+              <button type="button" class="btn btn-primary btn-sm" id="btnApplyTargetBitrate" style="margin-top:10px;">
+                Apply Two-Pass Target Bitrate
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           TAB 7: FFMPEG COMMAND & PARAMETER TRANSLATOR
+           ==================================================================== -->
+      <section id="tab-command" class="tab-panel hidden">
+        <div class="section-intro">
+          <h1>FFmpeg Command Generator &amp; Parameter Reference</h1>
+          <p>Inspect single-line or multi-line Windows commands, export batch scripts, and review the exact engineering effect of every active flag.</p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">Generated Command Output</span>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <div class="segmented">
+                <button type="button" class="seg-btn active" data-shell="cmd">Windows CMD</button>
+                <button type="button" class="seg-btn" data-shell="powershell">PowerShell</button>
+              </div>
+              <label class="check-label" style="font-size:12px;">
+                <input type="checkbox" id="cmdMultiline" />
+                <span>Multi-line</span>
+              </label>
+            </div>
+          </div>
+
+          <div id="cmdWarningsMain"></div>
+
+          <pre class="cmd-pre" id="cmdOutputMain"></pre>
+
+          <div id="thumbCmdSection" class="hidden" style="margin-top:14px;">
+            <div style="font-size:12px; font-weight:600; color:var(--text-secondary); margin-bottom:6px;">
+              Separate Thumbnail Extraction Command:
+            </div>
+            <pre class="cmd-pre" id="thumbCmdMain"></pre>
+          </div>
+
+          <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:14px;">
+            <button type="button" class="btn btn-primary btn-sm" id="btnMainCopy">Copy Command</button>
+            <button type="button" class="btn btn-sm" id="btnDownloadBat">Download .bat</button>
+            <button type="button" class="btn btn-sm" id="btnDownloadTxt">Download .txt</button>
+            <button type="button" class="btn btn-sm btn-danger" id="btnMainReset">Reset All Settings</button>
+          </div>
+        </div>
+
+        <!-- 12. Parameter-by-Parameter Explanation -->
+        <div class="panel">
+          <div class="panel-header">
+            <span class="panel-title">Command Parameter Translator</span>
+            <span class="panel-meta" id="explainCountLabel">0 active parameters</span>
+          </div>
+
+          <div style="overflow-x:auto;">
+            <table class="explain-table">
+              <thead>
+                <tr>
+                  <th>Parameter</th>
+                  <th>Meaning &amp; Purpose</th>
+                  <th>Quality Impact</th>
+                  <th>Size Impact</th>
+                  <th>Speed Impact</th>
+                </tr>
+              </thead>
+              <tbody id="explainTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- ======================================================================
+         RIGHT SIDEBAR: COMPACT SUMMARY, LIVE COMMAND & PRESETS
+         ====================================================================== -->
+    <aside class="sidebar-sticky">
+
+      <!-- Source -> Target Summary -->
+      <div class="panel">
+        <div class="panel-header">
+          <span class="panel-title">Source &rarr; Target Summary</span>
+          <span class="panel-meta" id="summaryGoalLabel">YouTube</span>
+        </div>
+        <table class="summary-table">
+          <tbody>
+            <tr>
+              <td>Resolution</td>
+              <td id="sumRes">1920×1080 &rarr; 1920×1080</td>
+            </tr>
+            <tr>
+              <td>Frame Rate</td>
+              <td id="sumFps">30 &rarr; 30 fps</td>
+            </tr>
+            <tr>
+              <td>Video Codec</td>
+              <td id="sumCodec">h264 &rarr; libx264</td>
+            </tr>
+            <tr>
+              <td>Bitrate / Mode</td>
+              <td id="sumBitrate">4500 kbps &rarr; CRF 23</td>
+            </tr>
+            <tr>
+              <td>Audio</td>
+              <td id="sumAudio">aac 192k &rarr; aac 192k</td>
+            </tr>
+            <tr>
+              <td>Est. Size</td>
+              <td id="sumSize">84.5 MB &rarr; ~32–52 MB</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Persistent Live Command Box -->
+      <div class="panel">
+        <div class="panel-header">
+          <span class="panel-title">Live FFmpeg Command</span>
+          <div class="segmented">
+            <button type="button" class="seg-btn active" data-shell="cmd">CMD</button>
+            <button type="button" class="seg-btn" data-shell="powershell">PowerShell</button>
+          </div>
+        </div>
+
+        <div id="sidebarWarnings"></div>
+
+        <pre class="cmd-pre" id="cmdOutputSidebar" style="max-height:200px;"></pre>
+
+        <div style="display:flex; gap:8px; margin-top:12px;">
+          <button type="button" class="btn btn-primary btn-sm" id="btnSideCopy" style="flex:1;">Copy Command</button>
+          <button type="button" class="btn btn-sm" id="btnSideReset">Reset</button>
+        </div>
+      </div>
+
+      <!-- Saved Presets (localStorage) -->
+      <div class="panel">
+        <div class="panel-header">
+          <span class="panel-title">Saved Local Presets</span>
+          <span class="panel-meta">Browser localStorage</span>
+        </div>
+        <div style="display:flex; gap:6px; margin-bottom:10px;">
+          <input type="text" id="newPresetName" placeholder="Preset name (e.g. Reels 1080p)" />
+          <button type="button" class="btn btn-sm btn-primary" id="btnSavePreset">Save</button>
+        </div>
+        <div id="savedPresetsList"></div>
+      </div>
+
+    </aside>
+  </main>
+
+  <!-- ========================================================================
+       CONFIRMATION MODAL (No window.alert / window.confirm)
+       ======================================================================== -->
+  <div id="confirmModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal-box">
+      <div class="modal-title" id="confirmTitle">Confirm Action</div>
+      <div class="modal-body" id="confirmBody">Are you sure?</div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-sm" id="btnConfirmCancel">Cancel</button>
+        <button type="button" class="btn btn-sm btn-danger" id="btnConfirmOk">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       APPLICATION SCRIPT (MODULAR VANILLA JAVASCRIPT)
+       ======================================================================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      /* ======================================================================
+         MODULE 1: CENTRALIZED PLATFORM PROFILES & CODEC REFERENCE DATA
+         ====================================================================== */
+      const DEFAULT_PLATFORM_PROFILES = [
+        {
+          id: 'instagram',
+          name: 'Instagram',
+          verifiedStatus: 'Configurable Offline Assumption',
+          recommendedContainer: ['mp4', 'mov'],
+          recommendedCodecs: ['libx264', 'copy'],
+          recommendedAudio: ['aac', 'copy'],
+          maxRecommendedWidth: 1080,
+          maxRecommendedFps: 60,
+          maxRecommendedBitrateKbps: 10000,
+          maxSizeMb: 4000,
+          preferredAspectRatios: ['9:16', '4:5', '1:1', '16:9'],
+          notes: 'Instagram generally re-encodes uploads server-side. 1080px width, H.264, yuv420p, AAC audio, and MP4 with +faststart avoid compatibility issues.'
+        },
+        {
+          id: 'youtube',
+          name: 'YouTube',
+          verifiedStatus: 'Configurable Offline Assumption',
+          recommendedContainer: ['mp4', 'mkv', 'mov', 'webm'],
+          recommendedCodecs: ['libx264', 'libx265', 'libvpx-vp9', 'libaom-av1', 'copy'],
+          recommendedAudio: ['aac', 'opus', 'flac', 'copy'],
+          maxRecommendedWidth: 7680,
+          maxRecommendedFps: 60,
+          maxRecommendedBitrateKbps: 85000,
+          maxSizeMb: 256000,
+          preferredAspectRatios: ['16:9', '9:16'],
+          notes: 'YouTube accepts high-bitrate H.264/HEVC/VP9/AV1 up to 8K 60fps and always transcodes uploads. Higher upload quality yields cleaner VP9/AV1 playback.'
+        },
+        {
+          id: 'telegram',
+          name: 'Telegram',
+          verifiedStatus: 'Configurable Offline Assumption',
+          recommendedContainer: ['mp4'],
+          recommendedCodecs: ['libx264', 'copy'],
+          recommendedAudio: ['aac', 'copy'],
+          maxRecommendedWidth: 1920,
+          maxRecommendedFps: 60,
+          maxRecommendedBitrateKbps: 15000,
+          maxSizeMb: 2000,
+          preferredAspectRatios: ['16:9', '9:16', '1:1'],
+          notes: 'Inline streaming in Telegram mobile/desktop works most reliably with MP4 (H.264 + AAC + yuv420p + faststart). Standard account file limit is ~2 GB (4 GB Premium).'
+        },
+        {
+          id: 'whatsapp',
+          name: 'WhatsApp',
+          verifiedStatus: 'Configurable Offline Assumption',
+          recommendedContainer: ['mp4'],
+          recommendedCodecs: ['libx264', 'copy'],
+          recommendedAudio: ['aac', 'copy'],
+          maxRecommendedWidth: 1280,
+          maxRecommendedFps: 30,
+          maxRecommendedBitrateKbps: 5000,
+          maxSizeMb: 100,
+          preferredAspectRatios: ['16:9', '9:16', '1:1'],
+          notes: 'WhatsApp heavily re-compresses media sent as video (tight practical size/resolution envelope around 720p/16–100 MB depending on send mode; up to 2 GB as Document).'
+        },
+        {
+          id: 'web',
+          name: 'Web Streaming',
+          verifiedStatus: 'Configurable Offline Assumption',
+          recommendedContainer: ['mp4', 'webm'],
+          recommendedCodecs: ['libx264', 'libvpx-vp9', 'libaom-av1', 'copy'],
+          recommendedAudio: ['aac', 'opus', 'mp3', 'copy'],
+          maxRecommendedWidth: 3840,
+          maxRecommendedFps: 60,
+          maxRecommendedBitrateKbps: 20000,
+          maxSizeMb: null,
+          preferredAspectRatios: ['16:9', '9:16', '1:1'],
+          notes: 'MP4 (H.264 + AAC + yuv420p + faststart) plays universally across Safari, Chrome, Firefox, and mobile WebViews. WebM (VP9 + Opus) is ideal for open web streaming.'
+        }
+      ];
+
+      // Codec-specific CRF calibration tables (CRF scales are NOT equivalent across codecs)
+      const CODEC_CRF_META = {
+        libx264: {
+          min: 0, max: 51, def: 23,
+          tiers: { very_high: 17, high: 20, balanced: 23, medium: 26, low_size: 30 },
+          efficiencyFactor: 1.0,
+          note: 'x264 CRF scale is 0–51 (0=lossless, ~18=visually transparent, 23=default, 28+=heavy compression).'
+        },
+        libx265: {
+          min: 0, max: 51, def: 26,
+          tiers: { very_high: 20, high: 23, balanced: 26, medium: 29, low_size: 33 },
+          efficiencyFactor: 0.65,
+          note: 'x265 CRF scale (0–51) is shifted relative to x264: x265 CRF 26–28 often yields comparable visual detail to x264 CRF 22–23 at lower bitrate.'
+        },
+        'libvpx-vp9': {
+          min: 0, max: 63, def: 31,
+          tiers: { very_high: 22, high: 27, balanced: 31, medium: 36, low_size: 42 },
+          efficiencyFactor: 0.68,
+          note: 'VP9 CRF scale is 0–63 and requires -b:v 0 for pure constant quality mode. CRF 31 is Google\'s typical 1080p reference.'
+        },
+        'libaom-av1': {
+          min: 0, max: 63, def: 30,
+          tiers: { very_high: 22, high: 26, balanced: 30, medium: 36, low_size: 43 },
+          efficiencyFactor: 0.55,
+          note: 'AV1 CRF scale is 0–63. Achieves the highest compression efficiency among supported codecs, at significantly slower CPU encoding speeds.'
+        }
+      };
+
+      const RESOLUTION_MAP = {
+        '7680x4320': { w: 7680, h: 4320, label: '8K' },
+        '3840x2160': { w: 3840, h: 2160, label: '4K' },
+        '2560x1440': { w: 2560, h: 1440, label: '1440p' },
+        '1920x1080': { w: 1920, h: 1080, label: '1080p' },
+        '1280x720': { w: 1280, h: 720, label: '720p' },
+        '854x480': { w: 854, h: 480, label: '480p' }
+      };
+
+      /* ======================================================================
+         MODULE 2: APPLICATION STATE
+         ====================================================================== */
+      function getDefaultState() {
+        return {
+          activeTab: 'input',
+          shell: 'cmd',
+          multiline: false,
+
+          // Source Properties
+          srcInputPath: 'C:\\Videos\\input.mp4',
+          outPath: 'C:\\Videos\\output_encoded.mp4',
+          srcDurationVal: '00:02:30',
+          srcDurationUnit: 'hms',
+          srcFileSizeVal: 84.5,
+          srcFileSizeUnit: 'MB',
+          srcContainer: 'mp4',
+          srcWidth: 1920,
+          srcHeight: 1080,
+          srcFps: 30,
+          srcVideoCodec: 'h264',
+          srcVideoBitrateVal: 4500,
+          srcVideoBitrateUnit: 'kbps',
+          srcPixFmt: 'yuv420p',
+          srcColorSpace: 'bt709',
+          srcBitDepth: '8',
+          srcProfile: 'High',
+          srcFrameCount: '',
+          srcAudioCodec: 'aac',
+          srcAudioBitrateVal: 192,
+          srcAudioBitrateUnit: 'kbps',
+          srcSampleRate: '48000',
+          srcChannels: '2',
+
+          // Build capabilities
+          cap_libx264: true,
+          cap_libx265: true,
+          cap_libaom_av1: true,
+          cap_libvpx_vp9: true,
+
+          // Video Settings
+          vidCodec: 'libx264',
+          qualityMode: 'simple', // 'simple' | 'advanced'
+          simpleQuality: 'balanced',
+          advRateMode: 'crf', // 'crf' | 'abr' | 'twopass' | 'cbr'
+          crfValue: 23,
+          targetVideoBitrate: 2500,
+          maxrateKbps: '',
+          bufsizeKbps: '',
+          x264Preset: 'medium',
+          vp9Deadline: 'good',
+          vp9CpuUsed: '2',
+          av1CpuUsed: '4',
+          targetFpsMode: 'original',
+          customFpsVal: 30,
+          targetResMode: 'original',
+          customResW: 1280,
+          customResH: 720,
+          scaleBehavior: 'keep_ar',
+          evenDimensions: true,
+          targetPixFmt: 'yuv420p',
+
+          // Audio Settings
+          audCodec: 'aac',
+          audBitrate: '192',
+          audSampleRate: 'original',
+          audChannels: 'original',
+          audVolume: 0,
+          audStreamSelect: 'all_opt',
+          multiAudioTracks: ['0:a:0'],
+
+          // Trimming & Filters
+          trimStart: '',
+          trimEnd: '',
+          trimDuration: '',
+          seekMode: 'fast',
+          fltCropPreset: 'none',
+          cropW: '1280',
+          cropH: '720',
+          cropX: '(iw-ow)/2',
+          cropY: '(ih-oh)/2',
+          fltRotate: 'none',
+          fltHflip: false,
+          fltVflip: false,
+          fltBrightness: 0,
+          fltContrast: 1,
+          fltSaturation: 1,
+          fltGrayscale: false,
+          fltDenoise: false,
+          fltSharpen: false,
+
+          // Thumbnail
+          thumbEnabled: false,
+          thumbTime: '00:00:05',
+          thumbFormat: 'jpg',
+          thumbFilename: 'C:\\Videos\\thumbnail.jpg',
+
+          // Advanced
+          outContainer: 'mp4',
+          advSubtitles: 'copy_all',
+          advMetadata: 'preserve',
+          advFaststart: true,
+          advHvc1Tag: true,
+          advOverwrite: false,
+          advGop: '',
+          advKeyframeSec: '',
+          advBframes: '',
+          advRefs: '',
+          advTune: 'none',
+          advProfile: 'auto',
+          advLevel: 'auto',
+          advThreads: '',
+          advCustomArgs: '',
+
+          // Analysis & Estimator
+          anaGoal: 'youtube',
+          anaCustomGoalText: '',
+          anaTargetSizeMb: '',
+          priorities: ['quality', 'compat'],
+          assumedCrfBitrate: 2200,
+          calcMaxSizeMb: 25,
+          calcOverheadPct: 2
+        };
+      }
+
+      let state = getDefaultState();
+      let platformProfiles = loadPlatformProfiles();
+      let confirmCallback = null;
+
+      /* ======================================================================
+         MODULE 3: UNIT PARSING & FORMATTING HELPERS
+         ====================================================================== */
+      function parseDurationSec(val, unit) {
+        const s = String(val || '').trim();
+        if (!s) return 0;
+        if (unit === 'sec' || /^\d+(\.\d+)?$/.test(s)) {
+          const n = parseFloat(s);
+          return isNaN(n) || n < 0 ? 0 : n;
+        }
+        const parts = s.split(':').map(Number);
+        if (parts.some(n => isNaN(n) || n < 0)) return 0;
+        if (parts.length === 2) return parts[0] * 60 + parts[1];
+        if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+        return 0;
+      }
+
+      function formatHms(sec) {
+        if (!sec || sec <= 0) return '00:00:00';
+        const h = Math.floor(sec / 3600);
+        const m = Math.floor((sec % 3600) / 60);
+        const s = Math.round((sec % 60) * 10) / 10;
+        const pad = n => (n < 10 ? '0' + n : String(n));
+        return pad(h) + ':' + pad(m) + ':' + (s < 10 ? '0' + s : String(s));
+      }
+
+      function getSourceDurationSec() {
+        return parseDurationSec(state.srcDurationVal, state.srcDurationUnit);
+      }
+
+      function getEffectiveOutputDurationSec() {
+        const srcDur = getSourceDurationSec();
+        const ss = parseDurationSec(state.trimStart, 'hms');
+        const td = parseDurationSec(state.trimDuration, 'hms');
+        const te = parseDurationSec(state.trimEnd, 'hms');
+        if (td > 0) return Math.min(td, srcDur > 0 ? Math.max(0.1, srcDur - ss) : td);
+        if (te > 0 && te > ss) return te - ss;
+        if (ss > 0 && srcDur > ss) return srcDur - ss;
+        return srcDur;
+      }
+
+      function getSourceVideoBitrateKbps() {
+        const v = Number(state.srcVideoBitrateVal) || 0;
+        return state.srcVideoBitrateUnit === 'Mbps' ? v * 1000 : v;
+      }
+
+      function getSourceAudioBitrateKbps() {
+        if (state.srcAudioCodec === 'none' || Number(state.srcChannels) === 0) return 0;
+        const v = Number(state.srcAudioBitrateVal) || 0;
+        return state.srcAudioBitrateUnit === 'Mbps' ? v * 1000 : v;
+      }
+
+      function getSourceSizeMb() {
+        const v = Number(state.srcFileSizeVal) || 0;
+        return state.srcFileSizeUnit === 'GB' ? v * 1024 : v;
+      }
+
+      function formatSizeMb(mb) {
+        if (mb >= 1024) return (mb / 1024).toFixed(2) + ' GB';
+        return mb.toFixed(1) + ' MB';
+      }
+
+      function getEffectiveTargetFps() {
+        if (state.targetFpsMode === 'original') return Number(state.srcFps) || 30;
+        if (state.targetFpsMode === 'custom') return Number(state.customFpsVal) || 30;
+        return Number(state.targetFpsMode) || 30;
+      }
+
+      function getEffectiveTargetDimensions() {
+        const sw = Number(state.srcWidth) || 1920;
+        const sh = Number(state.srcHeight) || 1080;
+        if (state.vidCodec === 'copy' || state.targetResMode === 'original') {
+          return { w: sw, h: sh, scaled: false };
+        }
+        let tw = sw, th = sh;
+        if (state.targetResMode === 'custom') {
+          tw = Number(state.customResW) || sw;
+          th = Number(state.customResH) || sh;
+        } else if (RESOLUTION_MAP[state.targetResMode]) {
+          tw = RESOLUTION_MAP[state.targetResMode].w;
+          th = RESOLUTION_MAP[state.targetResMode].h;
+        }
+        if (state.scaleBehavior === 'keep_ar') {
+          const calcH = Math.round((sh * tw) / sw);
+          th = state.evenDimensions ? Math.max(2, Math.round(calcH / 2) * 2) : calcH;
+        } else if (state.evenDimensions) {
+          tw = Math.max(2, Math.round(tw / 2) * 2);
+          th = Math.max(2, Math.round(th / 2) * 2);
+        }
+        return { w: tw, h: th, scaled: true };
+      }
+
+      function getEffectiveCrf() {
+        if (state.qualityMode === 'simple') {
+          const meta = CODEC_CRF_META[state.vidCodec];
+          return meta ? meta.tiers[state.simpleQuality] : 23;
+        }
+        return Number(state.crfValue) || 23;
+      }
+
+      function getEffectiveRateMode() {
+        if (state.vidCodec === 'copy') return 'copy';
+        if (state.qualityMode === 'simple') return 'crf';
+        return state.advRateMode;
+      }
+
+      function getEffectiveAudioBitrateKbps() {
+        if (state.audCodec === 'none') return 0;
+        if (state.audCodec === 'copy') return getSourceAudioBitrateKbps() || 128;
+        if (state.audCodec === 'flac') return 850; // rough lossless stereo heuristic
+        return Number(state.audBitrate) || 192;
+      }
+
+      function hasActiveVideoFilters() {
+        return (
+          state.targetResMode !== 'original' ||
+          state.targetFpsMode !== 'original' ||
+          state.fltCropPreset !== 'none' ||
+          state.fltRotate !== 'none' ||
+          state.fltHflip ||
+          state.fltVflip ||
+          state.fltGrayscale ||
+          state.fltDenoise ||
+          state.fltSharpen ||
+          Math.abs(Number(state.fltBrightness)) > 0.001 ||
+          Math.abs(Number(state.fltContrast) - 1) > 0.001 ||
+          Math.abs(Number(state.fltSaturation) - 1) > 0.001
+        );
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function quoteForShell(val, shell) {
+        const s = String(val || '');
+        if (shell === 'powershell') {
+          return "'" + s.replace(/'/g, "''") + "'";
+        }
+        // Windows CMD
+        return '"' + s.replace(/"/g, '\\"').replace(/%/g, '%%') + '"';
+      }
+
+      /* ======================================================================
+         MODULE 4: BROWSER MEDIA ANALYZER & FFPROBE JSON PARSER
+         ====================================================================== */
+      function inspectLocalFile(file) {
+        const box = document.getElementById('browserInspectResult');
+        box.classList.remove('hidden', 'note-err', 'note-ok');
+
+        const extMatch = file.name.match(/\.([a-z0-9]+)$/i);
+        const ext = extMatch ? extMatch[1].toLowerCase() : 'unknown';
+        const sizeMb = file.size / (1024 * 1024);
+
+        state.srcInputPath = 'C:\\Videos\\' + file.name;
+        const baseName = file.name.replace(/\.[^.]+$/, '');
+        state.outPath = 'C:\\Videos\\' + baseName + '_encoded.' + state.outContainer;
+        state.srcFileSizeVal = Number(sizeMb.toFixed(2));
+        state.srcFileSizeUnit = 'MB';
+        if (['mp4', 'mkv', 'mov', 'webm', 'avi', 'm4v'].includes(ext)) {
+          state.srcContainer = ext;
+        } else {
+          state.srcContainer = 'unknown';
+        }
+
+        const videoEl = document.createElement('video');
+        videoEl.preload = 'metadata';
+        const objUrl = URL.createObjectURL(file);
+
+        videoEl.onloadedmetadata = function () {
+          const dur = isFinite(videoEl.duration) ? videoEl.duration : 0;
+          const vw = videoEl.videoWidth || 0;
+          const vh = videoEl.videoHeight || 0;
+          if (dur > 0) {
+            state.srcDurationVal = formatHms(dur);
+            state.srcDurationUnit = 'hms';
+            const totalKbps = Math.round((file.size * 8) / dur / 1000);
+            const estAudio = 128;
+            state.srcVideoBitrateVal = Math.max(100, totalKbps - estAudio);
+            state.srcVideoBitrateUnit = 'kbps';
+          }
+          if (vw > 0 && vh > 0) {
+            state.srcWidth = vw;
+            state.srcHeight = vh;
+          }
+          const trackInfo = videoEl.audioTracks ? videoEl.audioTracks.length + ' audio track(s) exposed' : 'Audio track count not exposed by browser';
+          const ar = (vw && vh) ? (vw / vh).toFixed(2) + ':1' : 'Unknown';
+
+          box.classList.add('note-ok');
+          box.innerHTML =
+            '<strong>Browser Metadata Loaded:</strong> ' + escapeHtml(file.name) +
+            ' · Size: <span class="mono">' + sizeMb.toFixed(2) + ' MB</span>' +
+            ' · Duration: <span class="mono">' + (dur > 0 ? formatHms(dur) : 'Unknown') + '</span>' +
+            ' · Dimensions: <span class="mono">' + (vw && vh ? vw + '×' + vh + ' (' + ar + ')' : 'Not playable/exposed in browser') + '</span>' +
+            ' · ' + escapeHtml(trackInfo) +
+            '<br><span style="color:var(--text-secondary);">Note: Browsers cannot read internal codec, pixel format, color space, or exact FPS. Use FFprobe JSON import for full stream inspection.</span>';
+
+          URL.revokeObjectURL(objUrl);
+          syncInputsFromState();
+          refreshAll();
+        };
+
+        videoEl.onerror = function () {
+          box.classList.add('note-warn');
+          box.innerHTML =
+            '<strong>Partial File Info Loaded:</strong> ' + escapeHtml(file.name) +
+            ' (' + sizeMb.toFixed(2) + ' MB). Your browser cannot decode this container/codec natively (common for MKV/HEVC/AVI). Use FFprobe JSON import below for full metadata.';
+          URL.revokeObjectURL(objUrl);
+          syncInputsFromState();
+          refreshAll();
+        };
+
+        videoEl.src = objUrl;
+      }
+
+      function parseFractionFps(frac) {
+        if (!frac) return null;
+        const s = String(frac).trim();
+        if (s.includes('/')) {
+          const [a, b] = s.split('/').map(Number);
+          if (!isNaN(a) && !isNaN(b) && b > 0) {
+            return Math.round((a / b) * 100) / 100;
+          }
+          return null;
+        }
+        const n = Number(s);
+        return !isNaN(n) && n > 0 ? Math.round(n * 100) / 100 : null;
+      }
+
+      function parseFfprobeJson(rawText) {
+        const statusBox = document.getElementById('ffprobeStatus');
+        statusBox.classList.remove('hidden', 'note-ok', 'note-err', 'note-warn');
+        try {
+          const data = JSON.parse(rawText);
+          const streams = Array.isArray(data.streams) ? data.streams : [];
+          const format = data.format || {};
+
+          const vStream = streams.find(s => s.codec_type === 'video');
+          const aStreams = streams.filter(s => s.codec_type === 'audio');
+
+          if (!vStream && !format.duration && !format.size) {
+            throw new Error('JSON does not appear to contain FFprobe streams or format objects.');
+          }
+
+          if (format.filename) {
+            state.srcInputPath = format.filename;
+            const base = format.filename.replace(/\.[^.\\/]+$/, '');
+            state.outPath = base + '_encoded.' + state.outContainer;
+          }
+          if (format.format_name) {
+            const fn = format.format_name.toLowerCase();
+            if (fn.includes('matroska') || fn.includes('mkv')) state.srcContainer = 'mkv';
+            else if (fn.includes('webm')) state.srcContainer = 'webm';
+            else if (fn.includes('avi')) state.srcContainer = 'avi';
+            else if (fn.includes('mov')) state.srcContainer = 'mov';
+            else if (fn.includes('mp4') || fn.includes('m4a')) state.srcContainer = 'mp4';
+          }
+          if (format.duration) {
+            const d = parseFloat(format.duration);
+            if (!isNaN(d) && d > 0) {
+              state.srcDurationVal = formatHms(d);
+              state.srcDurationUnit = 'hms';
+            }
+          }
+          if (format.size) {
+            const bytes = parseFloat(format.size);
+            if (!isNaN(bytes) && bytes > 0) {
+              state.srcFileSizeVal = Number((bytes / (1024 * 1024)).toFixed(2));
+              state.srcFileSizeUnit = 'MB';
+            }
+          }
+
+          if (vStream) {
+            if (vStream.width) state.srcWidth = Number(vStream.width);
+            if (vStream.height) state.srcHeight = Number(vStream.height);
+            const fps = parseFractionFps(vStream.avg_frame_rate) || parseFractionFps(vStream.r_frame_rate);
+            if (fps) state.srcFps = fps;
+
+            const vc = (vStream.codec_name || '').toLowerCase();
+            if (['h264', 'hevc', 'vp9', 'av1', 'prores', 'mpeg4'].includes(vc)) {
+              state.srcVideoCodec = vc;
+            } else if (vc === 'h265') {
+              state.srcVideoCodec = 'hevc';
+            } else {
+              state.srcVideoCodec = 'unknown';
+            }
+
+            if (vStream.bit_rate) {
+              state.srcVideoBitrateVal = Math.round(Number(vStream.bit_rate) / 1000);
+              state.srcVideoBitrateUnit = 'kbps';
+            } else if (format.bit_rate) {
+              const totalK = Math.round(Number(format.bit_rate) / 1000);
+              const audK = aStreams[0] && aStreams[0].bit_rate ? Math.round(Number(aStreams[0].bit_rate) / 1000) : 128;
+              state.srcVideoBitrateVal = Math.max(100, totalK - audK);
+              state.srcVideoBitrateUnit = 'kbps';
+            }
+
+            if (vStream.pix_fmt) {
+              const allowedPix = ['yuv420p', 'yuv422p', 'yuv444p', 'yuv420p10le', 'yuv422p10le'];
+              state.srcPixFmt = allowedPix.includes(vStream.pix_fmt) ? vStream.pix_fmt : 'unknown';
+              if (vStream.pix_fmt.includes('10')) state.srcBitDepth = '10';
+              else if (vStream.pix_fmt.includes('12')) state.srcBitDepth = '12';
+              else state.srcBitDepth = '8';
+            }
+            if (vStream.bits_per_raw_sample) {
+              state.srcBitDepth = String(vStream.bits_per_raw_sample);
+            }
+            if (vStream.color_space) {
+              const cs = vStream.color_space.toLowerCase();
+              if (['bt709', 'smpte170m', 'bt2020nc'].includes(cs)) state.srcColorSpace = cs;
+              else if (cs.includes('bt470') || cs.includes('601')) state.srcColorSpace = 'smpte170m';
+              else state.srcColorSpace = 'unknown';
+            }
+            if (vStream.profile) state.srcProfile = vStream.profile;
+            if (vStream.nb_frames) state.srcFrameCount = String(vStream.nb_frames);
+          }
+
+          if (aStreams.length > 0) {
+            const a0 = aStreams[0];
+            const ac = (a0.codec_name || '').toLowerCase();
+            if (['aac', 'mp3', 'opus', 'ac3', 'flac', 'pcm_s16le'].includes(ac)) {
+              state.srcAudioCodec = ac;
+            } else if (ac.startsWith('pcm')) {
+              state.srcAudioCodec = 'pcm_s16le';
+            } else {
+              state.srcAudioCodec = 'unknown';
+            }
+            if (a0.bit_rate) {
+              state.srcAudioBitrateVal = Math.round(Number(a0.bit_rate) / 1000);
+              state.srcAudioBitrateUnit = 'kbps';
+            }
+            if (a0.sample_rate) {
+              const sr = String(a0.sample_rate);
+              state.srcSampleRate = ['44100', '48000', '96000'].includes(sr) ? sr : 'unknown';
+            }
+            if (a0.channels) {
+              const ch = String(a0.channels);
+              state.srcChannels = ['1', '2', '6', '8'].includes(ch) ? ch : '2';
+            }
+          } else {
+            state.srcAudioCodec = 'none';
+            state.srcAudioBitrateVal = 0;
+            state.srcChannels = '0';
+          }
+
+          statusBox.classList.add('note-ok');
+          statusBox.innerHTML =
+            '<strong>FFprobe JSON Parsed:</strong> Loaded ' +
+            (vStream ? '1 video stream (' + escapeHtml(vStream.codec_name || 'unknown') + ')' : 'no video stream') +
+            ' and ' + aStreams.length + ' audio stream(s). Missing fields were left editable.';
+
+          syncInputsFromState();
+          guessAssumedCrfBitrate();
+          refreshAll();
+        } catch (err) {
+          statusBox.classList.add('note-err');
+          statusBox.textContent = 'Parse Error: ' + (err && err.message ? err.message : 'Invalid JSON.');
+        }
+      }
+
+      /* ======================================================================
+         MODULE 5: OUTPUT SIZE ESTIMATOR & TARGET BITRATE CALCULATOR
+         ====================================================================== */
+      function estimateSizeRange() {
+        const dur = getEffectiveOutputDurationSec();
+        const srcDur = getSourceDurationSec();
+        const srcSizeMb = getSourceSizeMb();
+        const rateMode = getEffectiveRateMode();
+        const audKbps = getEffectiveAudioBitrateKbps();
+        const overheadMult = 1 + (Number(state.calcOverheadPct) || 2) / 100;
+
+        let minKbps = 0, midKbps = 0, maxKbps = 0;
+        let isRange = false;
+
+        if (rateMode === 'copy') {
+          const srcV = getSourceVideoBitrateKbps();
+          midKbps = srcV;
+          minKbps = srcV * 0.96;
+          maxKbps = srcV * 1.04;
+          isRange = false;
+        } else if (rateMode === 'crf') {
+          const assumed = Number(state.assumedCrfBitrate) || 2200;
+          midKbps = assumed;
+          minKbps = assumed * 0.65;
+          maxKbps = assumed * 1.40;
+          isRange = true;
+        } else {
+          const tgt = Number(state.targetVideoBitrate) || 2500;
+          midKbps = tgt;
+          minKbps = tgt * 0.95;
+          maxKbps = tgt * 1.05;
+          isRange = false;
+        }
+
+        const calcMb = (vKbps) => dur > 0 ? (((vKbps + audKbps) * 1000 * dur) / 8 / (1024 * 1024)) * overheadMult : 0;
+        const minMb = calcMb(minKbps);
+        const midMb = calcMb(midKbps);
+        const maxMb = calcMb(maxKbps);
+
+        const ratioDur = (srcDur > 0 && dur > 0) ? (dur / srcDur) : 1;
+        const effectiveSrcMb = srcSizeMb * ratioDur;
+        const reductionPct = effectiveSrcMb > 0 ? Math.round(((effectiveSrcMb - midMb) / effectiveSrcMb) * 100) : null;
+
+        return { dur, audKbps, minKbps, midKbps, maxKbps, minMb, midMb, maxMb, isRange, effectiveSrcMb, reductionPct };
+      }
+
+      function guessAssumedCrfBitrate() {
+        const srcV = getSourceVideoBitrateKbps() || 4500;
+        const dims = getEffectiveTargetDimensions();
+        const srcPx = (Number(state.srcWidth) || 1920) * (Number(state.srcHeight) || 1080);
+        const tgtPx = dims.w * dims.h;
+        const resScale = srcPx > 0 ? Math.pow(tgtPx / srcPx, 0.8) : 1;
+        const fpsRatio = (Number(state.srcFps) > 0) ? Math.pow(getEffectiveTargetFps() / Number(state.srcFps), 0.65) : 1;
+
+        const codecMeta = CODEC_CRF_META[state.vidCodec] || CODEC_CRF_META.libx264;
+        const crf = getEffectiveCrf();
+        const crfDelta = crf - codecMeta.def;
+        // Heuristic: every +6 CRF roughly halves bitrate in x264/x265; scaled mildly for VP9/AV1
+        const crfFactor = Math.pow(0.5, crfDelta / 6.5);
+        const baseForSource = state.srcVideoCodec === 'prores' ? srcV * 0.12 : srcV;
+        const est = Math.round(Math.max(180, baseForSource * resScale * fpsRatio * codecMeta.efficiencyFactor * crfFactor));
+        state.assumedCrfBitrate = est;
+        const el = document.getElementById('assumedCrfBitrate');
+        if (el) el.value = est;
+      }
+
+      function calculateTargetBitrateForSize() {
+        const maxMb = Number(state.calcMaxSizeMb) || 25;
+        const overheadPct = Number(state.calcOverheadPct) || 2;
+        const dur = getEffectiveOutputDurationSec() || 150;
+        const audKbps = getEffectiveAudioBitrateKbps();
+
+        const usableBits = (maxMb * 1024 * 1024 * 8) / (1 + overheadPct / 100);
+        const totalKbps = usableBits / dur / 1000;
+        const videoKbps = Math.floor(totalKbps - audKbps);
+        return { maxMb, dur, audKbps, totalKbps: Math.floor(totalKbps), videoKbps };
+      }
+
+      /* ======================================================================
+         MODULE 6: SMART ANALYSIS ENGINE & 3 RECOMMENDED PROFILES
+         ====================================================================== */
+      function runDiagnosticAnalysis() {
+        const findings = [];
+        const srcW = Number(state.srcWidth) || 0;
+        const srcH = Number(state.srcHeight) || 0;
+        const srcFps = Number(state.srcFps) || 0;
+        const srcV = getSourceVideoBitrateKbps();
+        const dims = getEffectiveTargetDimensions();
+        const tgtFps = getEffectiveTargetFps();
+        const rateMode = getEffectiveRateMode();
+        const filtersActive = hasActiveVideoFilters();
+
+        // 1. Upscaling warning
+        if (state.vidCodec !== 'copy' && srcW > 0 && (dims.w > srcW || dims.h > srcH)) {
+          findings.push({
+            level: 'warn',
+            title: 'Upscaling Without New Detail',
+            text: `Target dimensions (${dims.w}×${dims.h}) exceed source dimensions (${srcW}×${srcH}). Standard FFmpeg scaling cannot recover missing detail and wastes bitrate.`
+          });
+        }
+
+        // 2. Unnecessary high bitrate on re-encode
+        if (rateMode !== 'copy' && rateMode !== 'crf' && srcV > 0 && Number(state.targetVideoBitrate) > srcV * 1.15 && state.srcVideoCodec !== 'prores') {
+          findings.push({
+            level: 'warn',
+            title: 'Target Bitrate Exceeds Lossy Source Bitrate',
+            text: `Encoding ${state.srcVideoCodec} (${srcV} kbps) at ${state.targetVideoBitrate} kbps will increase file size without improving upon existing source compression artifacts.`
+          });
+        }
+
+        // 3. Stream Copy opportunity
+        if (state.vidCodec !== 'copy' && !filtersActive && state.audCodec !== 'none' &&
+            ((state.anaGoal === 'telegram' || state.anaGoal === 'sharing' || state.anaGoal === 'youtube') &&
+             state.srcVideoCodec === 'h264' && state.srcPixFmt === 'yuv420p' && !state.priorities.includes('size') && !state.priorities.includes('target_size'))) {
+          findings.push({
+            level: 'ok',
+            title: 'Stream Copy Candidate Detected',
+            text: 'Your source is already H.264 (yuv420p) with no active video filters. If file size is already acceptable, switching Video & Audio to Copy (-c copy) completes in seconds with zero quality loss.'
+          });
+        }
+
+        // 4. FPS reduction caveat
+        if (state.vidCodec !== 'copy' && srcFps > 0 && tgtFps < srcFps) {
+          findings.push({
+            level: 'warn',
+            title: 'Frame Rate Reduction Caveat',
+            text: `Reducing FPS from ${srcFps} to ${tgtFps} drops frames and may introduce motion judder in sports, gaming, or fast camera pans. Motion complexity cannot be determined from metadata alone.`
+          });
+        }
+
+        // 5. Pixel format compatibility
+        if (state.vidCodec !== 'copy' && state.targetPixFmt !== 'yuv420p' &&
+            ['instagram', 'telegram', 'whatsapp', 'web', 'sharing'].includes(state.anaGoal)) {
+          findings.push({
+            level: 'warn',
+            title: 'Pixel Format Compatibility Risk',
+            text: `Selected pixel format (${state.targetPixFmt}) may fail playback in mobile apps, Safari, QuickTime, or hardware decoders. yuv420p is strongly recommended for ${state.anaGoal}.`
+          });
+        }
+
+        // 6. Container / Codec mismatch
+        if (state.outContainer === 'webm' && (state.vidCodec === 'libx264' || state.vidCodec === 'libx265' || state.audCodec === 'aac' || state.audCodec === 'mp3')) {
+          findings.push({
+            level: 'err',
+            title: 'Incompatible Codec for WebM Container',
+            text: 'WebM only supports VP8/VP9/AV1 video and Opus/Vorbis audio. Switch container to MP4/MKV or change video to VP9/AV1 and audio to Opus.'
+          });
+        }
+        if (state.outContainer === 'mp4' && state.audCodec === 'flac') {
+          findings.push({
+            level: 'warn',
+            title: 'FLAC in MP4 Compatibility Note',
+            text: 'FLAC inside MP4 has limited support in older players and browsers. MKV is preferred for FLAC archival, or AAC for MP4 compatibility.'
+          });
+        }
+
+        // 7. Audio overhead check
+        const audKbps = getEffectiveAudioBitrateKbps();
+        const est = estimateSizeRange();
+        if (est.midKbps > 0 && audKbps > est.midKbps * 0.4 && state.audCodec !== 'none') {
+          findings.push({
+            level: 'warn',
+            title: 'High Audio-to-Video Bitrate Ratio',
+            text: `Audio (${audKbps} kbps) represents a large share of total output bandwidth compared to video (~${Math.round(est.midKbps)} kbps). Consider 96–128 kbps AAC or Opus if maximizing size efficiency.`
+          });
+        }
+
+        // 8. Copy + filters conflict
+        if (state.vidCodec === 'copy' && filtersActive) {
+          findings.push({
+            level: 'err',
+            title: 'Incompatible Setting: Stream Copy + Video Filters',
+            text: 'FFmpeg cannot apply scaling, cropping, rotation, color, or FPS filters when -c:v copy is active. Select a re-encoding codec (e.g., libx264) or reset filters.'
+          });
+        }
+
+        if (findings.length === 0) {
+          findings.push({
+            level: 'ok',
+            title: 'Configuration Sanity Check Passed',
+            text: 'No contradictory parameters or obvious container/pixel-format conflicts detected for the selected goal.'
+          });
+        }
+
+        return findings;
+      }
+
+      function generateThreeProfiles() {
+        const goal = state.anaGoal;
+        const pri = state.priorities;
+        const srcW = Number(state.srcWidth) || 1920;
+        const srcH = Number(state.srcHeight) || 1080;
+        const srcFps = Number(state.srcFps) || 30;
+        const dur = getEffectiveOutputDurationSec() || 150;
+        const srcV = getSourceVideoBitrateKbps() || 4500;
+
+        const compatCritical = pri.includes('compat') || ['instagram', 'telegram', 'whatsapp', 'web', 'sharing'].includes(goal);
+        const keepRes = pri.includes('keep_res');
+        const keepFps = pri.includes('keep_fps');
+        const fastTime = pri.includes('speed');
+        const targetSizeMb = Number(state.anaTargetSizeMb) || null;
+
+        const canUseH265 = state.cap_libx265 && !compatCritical;
+        const canUseVp9 = state.cap_libvpx_vp9 && (goal === 'web' || goal === 'youtube');
+
+        // Helper to compute rough MB range for a profile
+        const estProfileSize = (codec, crf, bitrateKbps, audKbps) => {
+          if (bitrateKbps) {
+            const mb = (((bitrateKbps + audKbps) * 1000 * dur) / 8 / (1024 * 1024)) * 1.02;
+            return formatSizeMb(mb) + ' (Two-Pass target)';
+          }
+          const meta = CODEC_CRF_META[codec] || CODEC_CRF_META.libx264;
+          const base = state.srcVideoCodec === 'prores' ? srcV * 0.12 : srcV;
+          const crfF = Math.pow(0.5, (crf - meta.def) / 6.5);
+          const vGuess = Math.max(200, base * meta.efficiencyFactor * crfF);
+          const mbLow = (((vGuess * 0.65 + audKbps) * 1000 * dur) / 8 / (1024 * 1024)) * 1.02;
+          const mbHigh = (((vGuess * 1.35 + audKbps) * 1000 * dur) / 8 / (1024 * 1024)) * 1.02;
+          return '~' + formatSizeMb(mbLow) + ' – ' + formatSizeMb(mbHigh);
+        };
+
+        // Target bitrate override if Target File Size priority is active
+        let twoPassBitrate = null;
+        if (pri.includes('target_size') && targetSizeMb && targetSizeMb > 0) {
+          const usableBits = (targetSizeMb * 1024 * 1024 * 8) / 1.02;
+          twoPassBitrate = Math.max(120, Math.floor(usableBits / dur / 1000 - 128));
+        }
+
+        // 1. Quality First
+        const qCodec = (goal === 'archive' && state.cap_libx265) ? 'libx265' : (state.cap_libx264 ? 'libx264' : 'copy');
+        const qCrf = qCodec === 'libx265' ? 20 : 18;
+        const qPreset = fastTime ? 'fast' : 'slow';
+        const qRes = 'original';
+        const qFps = 'original';
+        const qAudBitrate = goal === 'editing' || goal === 'archive' ? '256' : '192';
+
+        const profileQuality = {
+          id: 'quality_first',
+          badge: '1. Quality First',
+          recommended: pri.includes('quality') && !pri.includes('size') && !pri.includes('target_size'),
+          codec: qCodec,
+          rateMode: twoPassBitrate ? 'twopass' : 'crf',
+          crf: qCrf,
+          bitrate: twoPassBitrate,
+          preset: qPreset,
+          resMode: qRes,
+          resLabel: `${srcW}×${srcH} (Original)`,
+          fpsMode: qFps,
+          fpsLabel: `${srcFps} fps (Original)`,
+          pixFmt: (goal === 'archive' && qCodec === 'libx265') ? 'yuv420p10le' : 'yuv420p',
+          audCodec: 'aac',
+          audBitrate: qAudBitrate,
+          estSize: estProfileSize(qCodec, qCrf, twoPassBitrate, Number(qAudBitrate)),
+          encodeTime: qPreset === 'slow' ? 'Slow (High CPU effort)' : 'Moderate',
+          compatNote: qCodec === 'libx264' ? 'Universal playback across desktop, web, and mobile.' : 'HEVC 10-bit: ideal for archival; verify playback support before sharing.',
+          explanations: [
+            `Fact: ${qCodec === 'libx264' ? 'CRF 18 in x264' : 'CRF 20 in x265'} preserves fine grain and edges with minimal quantization artifacts.`,
+            `Heuristic: Preset "${qPreset}" improves bit allocation efficiency without changing the perceptual target.`,
+            `Fact: Preserving ${srcW}×${srcH} @ ${srcFps} fps avoids interpolation or downscaling loss.`
+          ]
+        };
+
+        // 2. Balanced
+        const bCodec = (goal === 'web' && canUseVp9) ? 'libvpx-vp9' : (state.cap_libx264 ? 'libx264' : 'libx265');
+        const bCrf = bCodec === 'libvpx-vp9' ? 31 : 22;
+        const bPreset = fastTime ? 'veryfast' : 'medium';
+        const bResMode = (!keepRes && goal === 'whatsapp' && srcW > 1280) ? '1280x720' : ((!keepRes && goal === 'instagram' && srcW > 1080) ? '1920x1080' : 'original');
+        const bResLabel = bResMode === 'original' ? `${srcW}×${srcH} (Original)` : RESOLUTION_MAP[bResMode].label;
+        const bFpsMode = (!keepFps && goal === 'whatsapp' && srcFps > 30) ? '30' : 'original';
+        const bFpsLabel = bFpsMode === 'original' ? `${srcFps} fps (Original)` : '30 fps';
+
+        const profileBalanced = {
+          id: 'balanced',
+          badge: '2. Balanced',
+          recommended: !pri.includes('target_size') && !(pri.includes('quality') && !pri.includes('size')),
+          codec: bCodec,
+          rateMode: twoPassBitrate ? 'twopass' : 'crf',
+          crf: bCrf,
+          bitrate: twoPassBitrate,
+          preset: bPreset,
+          resMode: bResMode,
+          resLabel: bResLabel,
+          fpsMode: bFpsMode,
+          fpsLabel: bFpsLabel,
+          pixFmt: 'yuv420p',
+          audCodec: bCodec === 'libvpx-vp9' ? 'opus' : 'aac',
+          audBitrate: '128',
+          estSize: estProfileSize(bCodec, bCrf, twoPassBitrate, 128),
+          encodeTime: fastTime ? 'Fast' : 'Moderate',
+          compatNote: bCodec === 'libx264' ? 'Safe default for YouTube, Telegram, Instagram, and HTML5 video.' : 'Web-native VP9 + Opus for WebM streaming.',
+          explanations: [
+            `Heuristic: ${bCodec} CRF ${bCrf} sits in the perceptual sweet spot between clarity and practical file size.`,
+            `Fact: yuv420p guarantees hardware-decoder compatibility across browsers, iOS, Android, and messaging apps.`,
+            `Heuristic: 128 kbps stereo ${bCodec === 'libvpx-vp9' ? 'Opus' : 'AAC'} delivers clean voice and music without bloating small/medium videos.`
+          ]
+        };
+
+        // 3. Size Optimized
+        const sCodec = canUseH265 ? 'libx265' : (state.cap_libx264 ? 'libx264' : 'libvpx-vp9');
+        const sCrf = sCodec === 'libx265' ? 28 : 26;
+        const sPreset = fastTime ? 'faster' : 'slow';
+        const sResMode = (!keepRes && srcW > 1280) ? '1280x720' : 'original';
+        const sResLabel = sResMode === '1280x720' ? '720p (1280×720)' : `${srcW}×${srcH} (Original)`;
+        const sFpsMode = (!keepFps && srcFps > 30) ? '30' : 'original';
+        const sFpsLabel = sFpsMode === 'original' ? `${srcFps} fps (Original)` : '30 fps';
+
+        const profileSize = {
+          id: 'size_optimized',
+          badge: '3. Size Optimized',
+          recommended: pri.includes('size') || pri.includes('target_size') || goal === 'minsize' || goal === 'whatsapp',
+          codec: sCodec,
+          rateMode: twoPassBitrate ? 'twopass' : 'crf',
+          crf: sCrf,
+          bitrate: twoPassBitrate,
+          preset: sPreset,
+          resMode: sResMode,
+          resLabel: sResLabel,
+          fpsMode: sFpsMode,
+          fpsLabel: sFpsLabel,
+          pixFmt: 'yuv420p',
+          audCodec: 'aac',
+          audBitrate: '96',
+          estSize: estProfileSize(sCodec, sCrf, twoPassBitrate, 96),
+          encodeTime: sPreset === 'slow' ? 'Slow (Saves extra bits)' : 'Fast',
+          compatNote: sCodec === 'libx265' ? 'Smaller files than H.264, though older browsers/apps may lack HEVC playback.' : 'H.264 keeps broad compatibility while 720p + CRF 26 trims size significantly.',
+          explanations: [
+            sCodec === 'libx265'
+              ? 'Fact: HEVC (libx265) uses larger coding tree units than H.264, typically reducing size at equivalent detail.'
+              : 'Heuristic: H.264 CRF 26 chosen over HEVC because compatibility priority was selected.',
+            sResMode === '1280x720'
+              ? 'Heuristic: Downscaling to 720p reduces pixel count by 55% vs 1080p, allowing crisp edges at lower bitrate.'
+              : 'Fact: Resolution preserved per user priority.',
+            'Estimate: 96 kbps AAC audio trims audio overhead for sharing/messaging goals.'
+          ]
+        };
+
+        return [profileQuality, profileBalanced, profileSize];
+      }
+
+      /* ======================================================================
+         MODULE 7: PLATFORM COMPATIBILITY ADVISOR
+         ====================================================================== */
+      function loadPlatformProfiles() {
+        try {
+          const saved = localStorage.getItem('vea_platform_profiles_v1');
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          }
+        } catch (e) {}
+        return JSON.parse(JSON.stringify(DEFAULT_PLATFORM_PROFILES));
+      }
+
+      function evaluatePlatformCompatibility() {
+        const dims = getEffectiveTargetDimensions();
+        const fps = getEffectiveTargetFps();
+        const container = state.outContainer;
+        const vCodec = state.vidCodec === 'copy' ? (state.srcVideoCodec || 'unknown') : state.vidCodec;
+        const aCodec = state.audCodec === 'copy' ? (state.srcAudioCodec || 'unknown') : state.audCodec;
+        const pixFmt = state.vidCodec === 'copy' ? (state.srcPixFmt || 'unknown') : state.targetPixFmt;
+        const est = estimateSizeRange();
+
+        return platformProfiles.map(plat => {
+          const issues = [];
+          const notRec = [];
+          const unknowns = [];
+
+          // Container check
+          if (plat.recommendedContainer && !plat.recommendedContainer.includes(container)) {
+            notRec.push(`Container .${container} is not in preferred list (${plat.recommendedContainer.join(', ')})`);
+          }
+
+          // Video codec check
+          if (vCodec === 'unknown') {
+            unknowns.push('Source video codec is unknown under Stream Copy');
+          } else {
+            const normCodec = vCodec === 'h264' ? 'libx264' : (vCodec === 'hevc' ? 'libx265' : (vCodec === 'vp9' ? 'libvpx-vp9' : (vCodec === 'av1' ? 'libaom-av1' : vCodec)));
+            if (plat.recommendedCodecs && !plat.recommendedCodecs.includes(normCodec)) {
+              notRec.push(`Video codec ${vCodec} may fail or force rejection (preferred: ${plat.recommendedCodecs.filter(c => c !== 'copy').join(', ')})`);
+            }
+          }
+
+          // Audio codec check
+          if (aCodec !== 'none') {
+            if (aCodec === 'unknown') {
+              unknowns.push('Source audio codec unknown under Stream Copy');
+            } else if (plat.recommendedAudio && !plat.recommendedAudio.includes(aCodec)) {
+              issues.push(`Audio codec ${aCodec} is less standard here (preferred: ${plat.recommendedAudio.filter(c => c !== 'copy').join(', ')})`);
+            }
+          }
+
+          // Pixel format check
+          if (pixFmt === 'unknown') {
+            unknowns.push('Pixel format unknown');
+          } else if (pixFmt !== 'yuv420p' && plat.id !== 'youtube') {
+            issues.push(`Pixel format ${pixFmt} can break mobile/browser playback; yuv420p is safer`);
+          }
+
+          // Resolution & FPS
+          if (plat.maxRecommendedWidth && dims.w > plat.maxRecommendedWidth) {
+            issues.push(`Output width ${dims.w}px exceeds typical ${plat.maxRecommendedWidth}px ceiling (platform may downscale)`);
+          }
+          if (plat.maxRecommendedFps && fps > plat.maxRecommendedFps) {
+            issues.push(`Output FPS (${fps}) exceeds ${plat.maxRecommendedFps} fps assumption`);
+          }
+
+          // Bitrate & File Size
+          if (plat.maxRecommendedBitrateKbps && est.midKbps > plat.maxRecommendedBitrateKbps) {
+            issues.push(`Video bitrate (~${Math.round(est.midKbps)} kbps) exceeds ${plat.maxRecommendedBitrateKbps} kbps assumption`);
+          }
+          if (plat.maxSizeMb && est.maxMb > plat.maxSizeMb) {
+            notRec.push(`Estimated size (~${formatSizeMb(est.maxMb)}) exceeds ${formatSizeMb(plat.maxSizeMb)} limit assumption`);
+          }
+
+          let status = 'Compatible';
+          let statusClass = 'status-compatible';
+          if (notRec.length > 0) {
+            status = 'Not Recommended';
+            statusClass = 'status-notrec';
+          } else if (issues.length > 0) {
+            status = 'Potential Issue';
+            statusClass = 'status-issue';
+          } else if (unknowns.length > 0) {
+            status = 'Unknown';
+            statusClass = 'status-unknown';
+          }
+
+          const allMsgs = [...notRec, ...issues, ...unknowns];
+          const detailText = allMsgs.length > 0 ? allMsgs.join('. ') + '.' : 'Matches all configured codec, container, resolution, FPS, and size assumptions.';
+
+          return {
+            platform: plat,
+            status,
+            statusClass,
+            detailText
+          };
+        });
+      }
+
+      /* ======================================================================
+         MODULE 8: FFMPEG COMMAND GENERATOR & PARAMETER EXPLAINER
+         ====================================================================== */
+      function buildFilterChain() {
+        if (state.vidCodec === 'copy') return { vf: '', steps: [] };
+        const steps = [];
+
+        // 1. Crop
+        if (state.fltCropPreset === '16_9') steps.push('crop=iw:iw*9/16');
+        else if (state.fltCropPreset === '9_16') steps.push('crop=ih*9/16:ih');
+        else if (state.fltCropPreset === '1_1') steps.push('crop=min(iw\\,ih):min(iw\\,ih)');
+        else if (state.fltCropPreset === 'custom') {
+          steps.push(`crop=${state.cropW || 'iw'}:${state.cropH || 'ih'}:${state.cropX || '(iw-ow)/2'}:${state.cropY || '(ih-oh)/2'}`);
+        }
+
+        // 2. Rotate & Flip
+        if (state.fltRotate === '90cw') steps.push('transpose=1');
+        else if (state.fltRotate === '90ccw') steps.push('transpose=2');
+        else if (state.fltRotate === '180') steps.push('transpose=2,transpose=2');
+        if (state.fltHflip) steps.push('hflip');
+        if (state.fltVflip) steps.push('vflip');
+
+        // 3. Scale
+        if (state.targetResMode !== 'original') {
+          let tw = 1280, th = 720;
+          if (state.targetResMode === 'custom') {
+            tw = Number(state.customResW) || 1280;
+            th = Number(state.customResH) || 720;
+          } else if (RESOLUTION_MAP[state.targetResMode]) {
+            tw = RESOLUTION_MAP[state.targetResMode].w;
+            th = RESOLUTION_MAP[state.targetResMode].h;
+          }
+          if (state.scaleBehavior === 'keep_ar') {
+            steps.push(`scale=${tw}:${state.evenDimensions ? '-2' : '-1'}`);
+          } else {
+            if (state.evenDimensions) {
+              tw = Math.max(2, Math.round(tw / 2) * 2);
+              th = Math.max(2, Math.round(th / 2) * 2);
+            }
+            steps.push(`scale=${tw}:${th}`);
+          }
+        }
+
+        // 4. FPS
+        if (state.targetFpsMode !== 'original') {
+          const fpsVal = state.targetFpsMode === 'custom' ? (state.customFpsVal || 30) : state.targetFpsMode;
+          steps.push(`fps=${fpsVal}`);
+        }
+
+        // 5. Color Eq
+        const eq = [];
+        const br = Number(state.fltBrightness) || 0;
+        const ct = Number(state.fltContrast) || 1;
+        const st = Number(state.fltSaturation) || 1;
+        if (Math.abs(br) > 0.001) eq.push(`brightness=${br.toFixed(2)}`);
+        if (Math.abs(ct - 1) > 0.001) eq.push(`contrast=${ct.toFixed(2)}`);
+        if (Math.abs(st - 1) > 0.001) eq.push(`saturation=${st.toFixed(2)}`);
+        if (eq.length > 0) steps.push(`eq=${eq.join(':')}`);
+
+        // 6. Grayscale, Denoise, Sharpen
+        if (state.fltGrayscale) steps.push('format=gray');
+        if (state.fltDenoise) steps.push('hqdn3d');
+        if (state.fltSharpen) steps.push('unsharp=5:5:0.8:5:5:0.0');
+
+        return { vf: steps.join(','), steps };
+      }
+
+      function generateFFmpegCommands() {
+        const shell = state.shell;
+        const multiline = state.multiline;
+        const warnings = [];
+        const explanations = [];
+
+        const inputPath = state.srcInputPath.trim() || 'input.mp4';
+        let outputPath = state.outPath.trim() || ('output.' + state.outContainer);
+
+        // Ensure output extension matches chosen container
+        const outExtMatch = outputPath.match(/\.([a-z0-9]+)$/i);
+        if (!outExtMatch || outExtMatch[1].toLowerCase() !== state.outContainer) {
+          outputPath = outputPath.replace(/\.[^.\\/]+$/, '') + '.' + state.outContainer;
+        }
+
+        const rateMode = getEffectiveRateMode();
+        const isTwoPass = rateMode === 'twopass';
+        const filterChain = buildFilterChain();
+
+        // Check contradictions
+        if (state.vidCodec === 'copy' && hasActiveVideoFilters()) {
+          warnings.push('Stream Copy (-c:v copy) cannot run with video filters (Scale, FPS, Crop, Rotate, Color). Filters were omitted from the command; switch to an active encoder to apply them.');
+        }
+        if (state.vidCodec === 'copy' && state.seekMode === 'accurate' && (state.trimStart || state.trimEnd || state.trimDuration)) {
+          warnings.push('Accurate seeking (-ss after -i) with -c:v copy may still split unevenly at non-keyframes or produce frozen start frames. Use Fast Keyframe Seeking for Stream Copy or re-encode.');
+        }
+        if (state.outContainer === 'webm' && (state.vidCodec === 'libx264' || state.vidCodec === 'libx265' || state.audCodec === 'aac' || state.audCodec === 'mp3')) {
+          warnings.push('WebM container only supports VP8/VP9/AV1 video and Opus/Vorbis audio.');
+        }
+
+        const trimStart = state.trimStart.trim();
+        const trimEnd = state.trimEnd.trim();
+        const trimDur = state.trimDuration.trim();
+        if (trimEnd && trimDur) {
+          warnings.push('Both End Time (-to) and Duration (-t) were entered; Duration (-t) takes precedence to prevent conflicting trim flags.');
+        }
+
+        // Helper to assemble tokens
+        function assembleArgs(passNumber) {
+          const args = ['ffmpeg'];
+
+          if (state.advOverwrite || passNumber === 1) {
+            args.push('-y');
+            if (passNumber !== 1) {
+              explanations.push({
+                param: '-y',
+                meaning: 'Automatically overwrites an existing output file without confirmation.',
+                quality: 'None', size: 'None', speed: 'None'
+              });
+            }
+          }
+
+          // Fast seek before -i
+          if (trimStart && state.seekMode === 'fast') {
+            args.push('-ss', trimStart);
+            if (passNumber !== 1) {
+              explanations.push({
+                param: '-ss ' + trimStart,
+                meaning: 'Input seeking: jumps quickly to the nearest keyframe before the start timestamp.',
+                quality: 'None (exact cut depends on keyframe in copy mode)', size: 'Reduces output duration', speed: 'Much faster than post-input seek'
+              });
+            }
+          }
+
+          args.push('-i', quoteForShell(inputPath, shell));
+          if (passNumber !== 1) {
+            explanations.push({
+              param: '-i ' + quoteForShell(inputPath, shell),
+              meaning: 'Specifies the primary input media file.',
+              quality: 'Source reference', size: 'Source reference', speed: 'N/A'
+            });
+          }
+
+          // Accurate seek after -i
+          if (trimStart && state.seekMode === 'accurate') {
+            args.push('-ss', trimStart);
+            if (passNumber !== 1) {
+              explanations.push({
+                param: '-ss ' + trimStart,
+                meaning: 'Output seeking: decodes frames from the start until reaching the exact timestamp.',
+                quality: 'Frame-accurate cut', size: 'Reduces output duration', speed: 'Slower initial seek on long files'
+              });
+            }
+          }
+
+          if (trimDur) {
+            args.push('-t', trimDur);
+            if (passNumber !== 1) {
+              explanations.push({
+                param: '-t ' + trimDur,
+                meaning: 'Limits output duration to the specified time length.',
+                quality: 'None', size: 'Proportional to trimmed length', speed: 'Proportional to trimmed length'
+              });
+            }
+          } else if (trimEnd) {
+            args.push('-to', trimEnd);
+            if (passNumber !== 1) {
+              explanations.push({
+                param: '-to ' + trimEnd,
+                meaning: 'Stops encoding when reaching this output timestamp.',
+                quality: 'None', size: 'Proportional to trimmed length', speed: 'Proportional to trimmed length'
+              });
+            }
+          }
+
+          // Explicit Stream Mapping so audio/subtitles aren't silently discarded
+          args.push('-map', '0:v:0');
+          if (passNumber !== 1) {
+            if (state.audCodec !== 'none') {
+              if (state.audStreamSelect === 'all_opt') {
+                args.push('-map', '0:a?');
+              } else if (state.audStreamSelect === 'multi') {
+                const tracks = state.multiAudioTracks.length > 0 ? state.multiAudioTracks : ['0:a:0'];
+                tracks.forEach(t => args.push('-map', t + '?'));
+              } else {
+                args.push('-map', state.audStreamSelect + '?');
+              }
+            }
+            if (state.advSubtitles === 'copy_all' && state.outContainer !== 'webm') {
+              args.push('-map', '0:s?');
+            } else if (state.advSubtitles === 'first' && state.outContainer !== 'webm') {
+              args.push('-map', '0:s:0?');
+            }
+            explanations.push({
+              param: '-map 0:v:0 ...',
+              meaning: 'Explicitly selects video, audio, and subtitle streams so tracks are not silently dropped.',
+              quality: 'Preserves selected tracks', size: 'Includes mapped stream sizes', speed: 'Negligible'
+            });
+          }
+
+          // Video Filtergraph
+          if (filterChain.vf && state.vidCodec !== 'copy') {
+            args.push('-vf', quoteForShell(filterChain.vf, shell));
+            if (passNumber !== 1) {
+              explanations.push({
+                param: '-vf ' + quoteForShell(filterChain.vf, shell),
+                meaning: 'Applies ordered video filters (crop, geometry, scaling, FPS, color adjustments) prior to encoding.',
+                quality: 'Depends on filter (scaling down loses pixels; denoise smooths noise)', size: 'Downscaling/FPS drop lowers required bitrate', speed: 'Adds CPU filter overhead'
+              });
+            }
+          }
+
+          // Video Codec
+          args.push('-c:v', state.vidCodec);
+          if (passNumber !== 1) {
+            explanations.push({
+              param: '-c:v ' + state.vidCodec,
+              meaning: state.vidCodec === 'copy'
+                ? 'Copies compressed video stream directly without decoding or re-encoding.'
+                : 'Selects the video encoder used to compress frames.',
+              quality: state.vidCodec === 'copy' ? 'Zero generation loss' : 'Determined by rate-control & codec efficiency',
+              size: state.vidCodec === 'copy' ? 'Identical video stream size' : 'Determined by codec efficiency & rate control',
+              speed: state.vidCodec === 'copy' ? 'Near-instant (disk I/O limited)' : 'CPU/encoder dependent'
+            });
+          }
+
+          if (state.vidCodec !== 'copy') {
+            // Rate control
+            if (rateMode === 'crf') {
+              const crf = getEffectiveCrf();
+              args.push('-crf', String(crf));
+              if (state.vidCodec === 'libvpx-vp9' || state.vidCodec === 'libaom-av1') {
+                args.push('-b:v', '0');
+              }
+              if (passNumber !== 1) {
+                explanations.push({
+                  param: '-crf ' + crf + ((state.vidCodec === 'libvpx-vp9' || state.vidCodec === 'libaom-av1') ? ' -b:v 0' : ''),
+                  meaning: 'Constant Rate Factor: targets consistent perceptual quantization across scenes. (-b:v 0 enables unconstrained CQ mode on VP9/AV1).',
+                  quality: 'Lower CRF retains more detail; scale differs per codec',
+                  size: 'Variable — complex scenes use more bits; cannot guarantee exact file size',
+                  speed: 'Single-pass encode'
+                });
+              }
+            } else if (rateMode === 'abr' || rateMode === 'twopass') {
+              const br = (Number(state.targetVideoBitrate) || 2500) + 'k';
+              args.push('-b:v', br);
+              if (passNumber !== 1) {
+                explanations.push({
+                  param: '-b:v ' + br,
+                  meaning: isTwoPass ? 'Two-Pass Average Bitrate target for accurate file size control.' : '1-Pass Average Bitrate target.',
+                  quality: isTwoPass ? 'Better bit distribution across complex vs static scenes than 1-pass ABR' : 'May fluctuate between simple and complex scenes',
+                  size: 'Predictable: closely matches Bitrate × Duration',
+                  speed: isTwoPass ? 'Requires two full passes (~1.7–2x time)' : 'Single-pass encode'
+                });
+              }
+            } else if (rateMode === 'cbr') {
+              const brNum = Number(state.targetVideoBitrate) || 2500;
+              const br = brNum + 'k';
+              const buf = (Number(state.bufsizeKbps) || brNum) + 'k';
+              args.push('-b:v', br, '-minrate', br, '-maxrate', br, '-bufsize', buf);
+              if (passNumber !== 1) {
+                explanations.push({
+                  param: `-b:v ${br} -minrate ${br} -maxrate ${br} -bufsize ${buf}`,
+                  meaning: 'Constrains encoder into Constant Bitrate (CBR) behavior using VBV buffer bounds.',
+                  quality: 'Lower efficiency on complex scenes because bits cannot be borrowed',
+                  size: 'Strictly predictable',
+                  speed: 'Single-pass encode'
+                });
+              }
+            }
+
+            // Optional VBV cap in CRF / ABR
+            if ((rateMode === 'crf' || rateMode === 'abr' || rateMode === 'twopass') && Number(state.maxrateKbps) > 0) {
+              const mr = Number(state.maxrateKbps) + 'k';
+              const bs = (Number(state.bufsizeKbps) || Number(state.maxrateKbps) * 2) + 'k';
+              args.push('-maxrate', mr, '-bufsize', bs);
+              if (passNumber !== 1) {
+                explanations.push({
+                  param: `-maxrate ${mr} -bufsize ${bs}`,
+                  meaning: 'Caps maximum bitrate spikes (VBV constrained encoding) for streaming stability.',
+                  quality: 'Prevents spikes above cap (may soften extreme high-motion bursts)',
+                  size: 'Limits worst-case peak size',
+                  speed: 'Negligible'
+                });
+              }
+            }
+
+            // Codec-specific presets
+            if (state.vidCodec === 'libx264' || state.vidCodec === 'libx265') {
+              args.push('-preset', state.x264Preset);
+              if (passNumber !== 1) {
+                explanations.push({
+                  param: '-preset ' + state.x264Preset,
+                  meaning: 'Selects speed-to-compression trade-off decisions without altering CRF target directly.',
+                  quality: 'Similar perceptual target in CRF; better detail per bit in bitrate modes',
+                  size: 'Slower presets typically yield slightly smaller files at a given CRF',
+                  speed: 'Major impact: ultrafast is ~10x faster than veryslow'
+                });
+              }
+            } else if (state.vidCodec === 'libvpx-vp9') {
+              args.push('-deadline', state.vp9Deadline, '-cpu-used', state.vp9CpuUsed, '-row-mt', '1');
+              if (passNumber !== 1) {
+                explanations.push({
+                  param: `-deadline ${state.vp9Deadline} -cpu-used ${state.vp9CpuUsed} -row-mt 1`,
+                  meaning: 'VP9 speed/quality controls with row-based multi-threading enabled.',
+                  quality: 'Lower cpu-used improves coding efficiency',
+                  size: 'Lower cpu-used trims file size slightly',
+                  speed: 'Higher cpu-used encodes dramatically faster'
+                });
+              }
+            } else if (state.vidCodec === 'libaom-av1') {
+              args.push('-cpu-used', state.av1CpuUsed, '-row-mt', '1');
+              if (passNumber !== 1) {
+                explanations.push({
+                  param: `-cpu-used ${state.av1CpuUsed} -row-mt 1`,
+                  meaning: 'AV1 speed preset (0=slowest, 8=fastest) with row multithreading.',
+                  quality: 'Lower values improve compression efficiency',
+                  size: 'Lower values save extra bitrate',
+                  speed: 'Major impact on AV1 encode duration'
+                });
+              }
+            }
+
+            // Pixel format
+            if (state.targetPixFmt !== 'auto') {
+              args.push('-pix_fmt', state.targetPixFmt);
+              if (passNumber !== 1) {
+                explanations.push({
+                  param: '-pix_fmt ' + state.targetPixFmt,
+                  meaning: 'Sets chroma subsampling and bit depth (yuv420p = 8-bit 4:2:0).',
+                  quality: '10-bit (yuv420p10le) reduces color banding; 4:2:2/4:4:4 keep sharper chroma',
+                  size: '4:2:2 / 4:4:4 increase encoded size vs 4:2:0',
+                  speed: '10-bit is moderately slower than 8-bit'
+                });
+              }
+            }
+
+            // Advanced codec options (only for valid encoders)
+            if (state.advGop) {
+              args.push('-g', String(state.advGop));
+              if (passNumber !== 1) {
+                explanations.push({
+                  param: '-g ' + state.advGop,
+                  meaning: 'Sets maximum Group of Pictures (GOP) length between keyframes.',
+                  quality: 'Shorter GOP aids seeking & scrubbing; longer GOP improves compression',
+                  size: 'Very short GOP increases file size',
+                  speed: 'Negligible'
+                });
+              }
+            }
+
+            if (state.vidCodec === 'libx264' || state.vidCodec === 'libx265') {
+              if (state.advBframes !== '') args.push('-bf', String(state.advBframes));
+              if (state.advRefs !== '') args.push('-refs', String(state.advRefs));
+              if (state.advTune !== 'none') {
+                if (!(state.vidCodec === 'libx265' && (state.advTune === 'film' || state.advTune === 'stillimage'))) {
+                  args.push('-tune', state.advTune);
+                }
+              }
+              if (state.advProfile !== 'auto') {
+                if (!(state.vidCodec === 'libx265' && (state.advProfile === 'baseline' || state.advProfile === 'high'))) {
+                  args.push('-profile:v', state.advProfile);
+                }
+              }
+              if (state.advLevel !== 'auto') args.push('-level:v', state.advLevel);
+              if (state.vidCodec === 'libx265' && state.advHvc1Tag && (state.outContainer === 'mp4' || state.outContainer === 'mov')) {
+                args.push('-tag:v', 'hvc1');
+                if (passNumber !== 1) {
+                  explanations.push({
+                    param: '-tag:v hvc1',
+                    meaning: 'Writes Apple/QuickTime/Safari-compatible HEVC FourCC tag instead of hev1.',
+                    quality: 'None', size: 'None', speed: 'None'
+                  });
+                }
+              }
+            }
+
+            if (Number(state.advThreads) > 0) {
+              args.push('-threads', String(state.advThreads));
+            }
+          }
+
+          // Pass 1 vs Normal/Pass 2 Audio & Output
+          if (passNumber === 1) {
+            args.push('-pass', '1', '-passlogfile', quoteForShell('ffmpeg2pass', shell), '-an');
+            const nullFormat = state.outContainer === 'webm' ? 'webm' : (state.outContainer === 'mkv' ? 'matroska' : 'mp4');
+            args.push('-f', nullFormat, shell === 'powershell' ? '$null' : 'NUL');
+          } else {
+            if (passNumber === 2) {
+              args.push('-pass', '2', '-passlogfile', quoteForShell('ffmpeg2pass', shell));
+            }
+
+            // Audio
+            if (state.audCodec === 'none') {
+              args.push('-an');
+              explanations.push({
+                param: '-an',
+                meaning: 'Disables and strips all audio streams.',
+                quality: 'Removes audio', size: 'Removes all audio bytes', speed: 'Slightly faster'
+              });
+            } else {
+              const audEncoder = state.audCodec === 'mp3' ? 'libmp3lame' : (state.audCodec === 'opus' ? 'libopus' : state.audCodec);
+              if (state.audCodec !== 'copy') {
+                const volDb = Number(state.audVolume) || 0;
+                if (volDb !== 0) {
+                  args.push('-af', quoteForShell(`volume=${volDb}dB`, shell));
+                  explanations.push({
+                    param: `-af "volume=${volDb}dB"`,
+                    meaning: 'Applies decibel gain adjustment to audio.',
+                    quality: 'Positive gain may clip loud peaks', size: 'Negligible', speed: 'Negligible'
+                  });
+                }
+              }
+              args.push('-c:a', audEncoder);
+              if (state.audCodec !== 'copy' && state.audCodec !== 'flac') {
+                args.push('-b:a', state.audBitrate + 'k');
+              }
+              if (state.audCodec !== 'copy') {
+                if (state.audSampleRate !== 'original') args.push('-ar', state.audSampleRate);
+                if (state.audChannels !== 'original') args.push('-ac', state.audChannels);
+              }
+              explanations.push({
+                param: `-c:a ${audEncoder}` + (state.audCodec !== 'copy' && state.audCodec !== 'flac' ? ` -b:a ${state.audBitrate}k` : ''),
+                meaning: state.audCodec === 'copy' ? 'Copies audio packets losslessly without re-encoding.' : 'Encodes audio stream with chosen codec and bitrate.',
+                quality: state.audCodec === 'copy' ? 'Zero loss' : 'Higher bitrate preserves high-frequency audio detail',
+                size: 'Audio bitrate × Duration adds directly to output size',
+                speed: 'Audio encoding overhead is minor compared to video'
+              });
+            }
+
+            // Subtitles & Metadata
+            if (state.advSubtitles === 'remove' || state.outContainer === 'webm') {
+              args.push('-sn');
+            } else {
+              args.push('-c:s', 'copy');
+            }
+
+            args.push('-map_metadata', state.advMetadata === 'strip' ? '-1' : '0');
+
+            // Faststart
+            if (state.advFaststart && (state.outContainer === 'mp4' || state.outContainer === 'mov')) {
+              args.push('-movflags', '+faststart');
+              explanations.push({
+                param: '-movflags +faststart',
+                meaning: 'Moves the MP4/MOV moov atom index to the beginning of the file.',
+                quality: 'None', size: 'Negligible', speed: 'Adds brief post-mux pass to rewrite file header; enables instant web playback'
+              });
+            }
+
+            // Custom args
+            if (state.advCustomArgs.trim()) {
+              args.push(state.advCustomArgs.trim());
+            }
+
+            args.push(quoteForShell(outputPath, shell));
+          }
+
+          return args;
+        }
+
+        const formatLine = (tokens) => {
+          if (!multiline) return tokens.join(' ');
+          const cont = shell === 'powershell' ? ' `' : ' ^';
+          // Group pairs logically for readable multiline
+          const lines = [tokens[0]];
+          let i = 1;
+          while (i < tokens.length) {
+            const cur = tokens[i];
+            if (i === tokens.length - 1) {
+              lines.push('  ' + cur);
+              break;
+            }
+            if (cur.startsWith('-') && i + 1 < tokens.length && !tokens[i + 1].startsWith('-')) {
+              lines.push('  ' + cur + ' ' + tokens[i + 1]);
+              i += 2;
+            } else {
+              lines.push('  ' + cur);
+              i += 1;
+            }
+          }
+          return lines.join(cont + '\n');
+        };
+
+        let commandText = '';
+        if (isTwoPass) {
+          const p1 = formatLine(assembleArgs(1));
+          const p2 = formatLine(assembleArgs(2));
+          if (shell === 'cmd') {
+            commandText = p1 + ' && ^\n' + p2;
+          } else {
+            commandText = p1 + '\nif ($LASTEXITCODE -eq 0) {\n' + p2 + '\n}';
+          }
+        } else {
+          commandText = formatLine(assembleArgs(0));
+        }
+
+        // Separate Thumbnail Command
+        let thumbCommand = '';
+        if (state.thumbEnabled) {
+          const ts = state.thumbTime.trim() || '00:00:05';
+          let tFile = state.thumbFilename.trim() || ('thumbnail.' + state.thumbFormat);
+          tFile = tFile.replace(/\.[^.\\/]+$/, '') + '.' + state.thumbFormat;
+          const tArgs = ['ffmpeg'];
+          if (state.advOverwrite) tArgs.push('-y');
+          tArgs.push('-ss', ts, '-i', quoteForShell(inputPath, shell), '-frames:v', '1');
+          if (state.thumbFormat === 'jpg') tArgs.push('-q:v', '2');
+          tArgs.push(quoteForShell(tFile, shell));
+          thumbCommand = tArgs.join(' ');
+        }
+
+        return { commandText, thumbCommand, warnings, explanations, outputPath };
+      }
+
+      /* ======================================================================
+         MODULE 9: LOCALSTORAGE PRESETS & MODAL HELPERS
+         ====================================================================== */
+      function getSavedPresets() {
+        try {
+          const raw = localStorage.getItem('vea_user_presets_v1');
+          return raw ? JSON.parse(raw) : [];
+        } catch (e) {
+          return [];
+        }
+      }
+
+      function saveUserPresets(list) {
+        try {
+          localStorage.setItem('vea_user_presets_v1', JSON.stringify(list));
+        } catch (e) {}
+      }
+
+      function openConfirmModal(title, body, onConfirm) {
+        document.getElementById('confirmTitle').textContent = title;
+        document.getElementById('confirmBody').textContent = body;
+        confirmCallback = onConfirm;
+        document.getElementById('confirmModal').classList.remove('hidden');
+      }
+
+      function closeConfirmModal() {
+        document.getElementById('confirmModal').classList.add('hidden');
+        confirmCallback = null;
+      }
+
+      /* ======================================================================
+         MODULE 10: UI RENDERING & STATE SYNCHRONIZATION
+         ====================================================================== */
+      const DIRECT_BINDINGS = [
+        'srcInputPath', 'outPath', 'srcDurationVal', 'srcDurationUnit', 'srcFileSizeVal', 'srcFileSizeUnit',
+        'srcContainer', 'srcWidth', 'srcHeight', 'srcFps', 'srcVideoCodec', 'srcVideoBitrateVal', 'srcVideoBitrateUnit',
+        'srcPixFmt', 'srcColorSpace', 'srcBitDepth', 'srcProfile', 'srcFrameCount',
+        'srcAudioCodec', 'srcAudioBitrateVal', 'srcAudioBitrateUnit', 'srcSampleRate', 'srcChannels',
+        'cap_libx264', 'cap_libx265', 'cap_libaom_av1', 'cap_libvpx_vp9',
+        'vidCodec', 'simpleQuality', 'advRateMode', 'crfValue', 'targetVideoBitrate', 'maxrateKbps', 'bufsizeKbps',
+        'x264Preset', 'vp9Deadline', 'vp9CpuUsed', 'av1CpuUsed', 'targetFpsMode', 'customFpsVal',
+        'targetResMode', 'customResW', 'customResH', 'scaleBehavior', 'evenDimensions', 'targetPixFmt',
+        'audCodec', 'audBitrate', 'audSampleRate', 'audChannels', 'audVolume', 'audStreamSelect',
+        'trimStart', 'trimEnd', 'trimDuration', 'seekMode',
+        'fltCropPreset', 'cropW', 'cropH', 'cropX', 'cropY', 'fltRotate', 'fltHflip', 'fltVflip',
+        'fltBrightness', 'fltContrast', 'fltSaturation', 'fltGrayscale', 'fltDenoise', 'fltSharpen',
+        'thumbEnabled', 'thumbTime', 'thumbFormat', 'thumbFilename',
+        'outContainer', 'advSubtitles', 'advMetadata', 'advFaststart', 'advHvc1Tag', 'advOverwrite',
+        'advGop', 'advKeyframeSec', 'advBframes', 'advRefs', 'advTune', 'advProfile', 'advLevel', 'advThreads', 'advCustomArgs',
+        'anaGoal', 'anaCustomGoalText', 'anaTargetSizeMb', 'assumedCrfBitrate', 'calcMaxSizeMb', 'calcOverheadPct',
+        'cmdMultiline'
+      ];
+
+      function syncInputsFromState() {
+        DIRECT_BINDINGS.forEach(id => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          if (el.type === 'checkbox') el.checked = Boolean(state[id]);
+          else el.value = state[id];
+        });
+
+        document.querySelectorAll('.pri-chk').forEach(chk => {
+          chk.checked = state.priorities.includes(chk.value);
+        });
+        document.querySelectorAll('.multi-aud-chk').forEach(chk => {
+          chk.checked = state.multiAudioTracks.includes(chk.value);
+        });
+
+        document.querySelectorAll('[data-qmode]').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.qmode === state.qualityMode);
+        });
+        document.querySelectorAll('[data-shell]').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.shell === state.shell);
+        });
+      }
+
+      function enforceBuildCapabilities() {
+        const capMap = {
+          libx264: state.cap_libx264,
+          libx265: state.cap_libx265,
+          'libaom-av1': state.cap_libaom_av1,
+          'libvpx-vp9': state.cap_libvpx_vp9
+        };
+        const sel = document.getElementById('vidCodec');
+        Array.from(sel.options).forEach(opt => {
+          if (opt.value in capMap) {
+            const ok = capMap[opt.value];
+            opt.disabled = !ok;
+            opt.textContent = opt.textContent.replace(' [Unavailable in Build]', '') + (ok ? '' : ' [Unavailable in Build]');
+          }
+        });
+        if (state.vidCodec in capMap && !capMap[state.vidCodec]) {
+          const fallback = Object.keys(capMap).find(k => capMap[k]) || 'copy';
+          state.vidCodec = fallback;
+          sel.value = fallback;
+        }
+      }
+
+      function updateConditionalVisibility() {
+        const isCopy = state.vidCodec === 'copy';
+        const isX264Or5 = state.vidCodec === 'libx264' || state.vidCodec === 'libx265';
+        const rateMode = getEffectiveRateMode();
+
+        // Quality Mode
+        document.getElementById('simpleQualityWrap').classList.toggle('hidden', isCopy || state.qualityMode !== 'simple');
+        document.getElementById('advRateModeWrap').classList.toggle('hidden', isCopy || state.qualityMode !== 'advanced');
+        document.getElementById('advRateParams').classList.toggle('hidden', isCopy || state.qualityMode !== 'advanced');
+
+        // CRF Range calibration per codec
+        const crfMeta = CODEC_CRF_META[state.vidCodec] || CODEC_CRF_META.libx264;
+        const crfEl = document.getElementById('crfValue');
+        crfEl.min = crfMeta.min;
+        crfEl.max = crfMeta.max;
+        if (Number(state.crfValue) > crfMeta.max) state.crfValue = crfMeta.max;
+        document.getElementById('crfRangeLabel').textContent = `${crfMeta.min}–${crfMeta.max}`;
+        document.getElementById('crfDisplay').textContent = state.crfValue;
+
+        document.getElementById('crfInputWrap').classList.toggle('hidden', rateMode !== 'crf');
+        document.getElementById('bitrateInputWrap').classList.toggle('hidden', rateMode === 'crf' || rateMode === 'copy');
+        document.getElementById('maxrateInputWrap').classList.toggle('hidden', rateMode === 'cbr' || rateMode === 'copy');
+        document.getElementById('bufsizeInputWrap').classList.toggle('hidden', rateMode === 'cbr' || rateMode === 'copy');
+
+        // Quality note
+        const qNote = document.getElementById('qualityExplainNote');
+        if (isCopy) {
+          qNote.innerHTML = '<strong>Stream Copy Active:</strong> Compressed video packets are copied untouched. Quality, preset, scaling, and filters are bypassed.';
+        } else {
+          const effCrf = getEffectiveCrf();
+          qNote.innerHTML = `<strong>${state.vidCodec} (${rateMode.toUpperCase()}):</strong> ${crfMeta.note}` +
+            (state.qualityMode === 'simple' ? ` Current selection maps to <strong>CRF ${effCrf}</strong>.` : '');
+        }
+
+        // Preset Panel
+        document.getElementById('presetPanel').classList.toggle('hidden', isCopy);
+        document.getElementById('x264PresetControls').classList.toggle('hidden', !isX264Or5);
+        document.getElementById('vp9PresetControls').classList.toggle('hidden', state.vidCodec !== 'libvpx-vp9');
+        document.getElementById('av1PresetControls').classList.toggle('hidden', state.vidCodec !== 'libaom-av1');
+        document.getElementById('presetCodecBadge').textContent = state.vidCodec;
+
+        // Geometry Panel
+        document.getElementById('geometryPanel').classList.toggle('hidden', isCopy);
+        document.getElementById('customFpsWrap').classList.toggle('hidden', state.targetFpsMode !== 'custom');
+        document.getElementById('customResWrap').classList.toggle('hidden', state.targetResMode !== 'custom');
+        document.getElementById('scalingBehaviorWrap').classList.toggle('hidden', state.targetResMode === 'original');
+
+        // Audio visibility
+        const noAud = state.audCodec === 'none';
+        const copyAud = state.audCodec === 'copy';
+        const losslessAud = state.audCodec === 'flac';
+        document.getElementById('audBitrateWrap').classList.toggle('hidden', noAud || copyAud || losslessAud);
+        document.getElementById('audSampleRateWrap').classList.toggle('hidden', noAud || copyAud);
+        document.getElementById('audChannelsWrap').classList.toggle('hidden', noAud || copyAud);
+        document.getElementById('audVolumeWrap').classList.toggle('hidden', noAud || copyAud);
+        document.getElementById('audStreamWrap').classList.toggle('hidden', noAud);
+        document.getElementById('multiAudioTracksWrap').classList.toggle('hidden', noAud || state.audStreamSelect !== 'multi');
+        const volDb = Number(state.audVolume) || 0;
+        const mult = Math.pow(10, volDb / 20).toFixed(2);
+        document.getElementById('audVolumeVal').textContent = `${volDb >= 0 ? '+' + volDb : volDb} dB (${mult}x)`;
+
+        // Filters visibility
+        document.getElementById('customCropWrap').classList.toggle('hidden', state.fltCropPreset !== 'custom');
+        document.getElementById('fltBrightnessVal').textContent = Number(state.fltBrightness).toFixed(2);
+        document.getElementById('fltContrastVal').textContent = Number(state.fltContrast).toFixed(2);
+        document.getElementById('fltSaturationVal').textContent = Number(state.fltSaturation).toFixed(2);
+        document.getElementById('thumbControls').classList.toggle('hidden', !state.thumbEnabled);
+
+        // Advanced Codec visibility
+        document.getElementById('advCodecPanel').classList.toggle('hidden', isCopy);
+        document.getElementById('advCodecScopeLabel').textContent = 'Active for ' + state.vidCodec;
+        document.getElementById('advBfWrap').classList.toggle('hidden', !isX264Or5);
+        document.getElementById('advRefsWrap').classList.toggle('hidden', !isX264Or5);
+        document.getElementById('advTuneWrap').classList.toggle('hidden', !isX264Or5);
+        document.getElementById('advProfileWrap').classList.toggle('hidden', !isX264Or5);
+        document.getElementById('advLevelWrap').classList.toggle('hidden', !isX264Or5);
+        document.getElementById('faststartWrap').classList.toggle('hidden', state.outContainer !== 'mp4' && state.outContainer !== 'mov');
+        document.getElementById('hvc1Wrap').classList.toggle('hidden', state.vidCodec !== 'libx265' || (state.outContainer !== 'mp4' && state.outContainer !== 'mov'));
+
+        // Goal custom wrap
+        document.getElementById('customGoalWrap').classList.toggle('hidden', state.anaGoal !== 'custom');
+      }
+
+      function renderSummaryAndCommands() {
+        const cmdRes = generateFFmpegCommands();
+        const est = estimateSizeRange();
+        const dims = getEffectiveTargetDimensions();
+        const fps = getEffectiveTargetFps();
+        const rateMode = getEffectiveRateMode();
+
+        // Update FFprobe helper preview
+        document.getElementById('ffprobeCmdPreview').textContent =
+          'ffprobe -v error -show_format -show_streams -of json ' + quoteForShell(state.srcInputPath.trim() || 'input.mp4', state.shell);
+
+        // Summary table
+        document.getElementById('summaryGoalLabel').textContent =
+          state.anaGoal === 'custom' ? (state.anaCustomGoalText || 'Custom') : state.anaGoal.toUpperCase();
+        document.getElementById('sumRes').textContent = `${state.srcWidth}×${state.srcHeight} → ${dims.w}×${dims.h}`;
+        document.getElementById('sumFps').textContent = `${state.srcFps} → ${fps} fps`;
+        document.getElementById('sumCodec').textContent = `${state.srcVideoCodec} → ${state.vidCodec}`;
+
+        const srcV = getSourceVideoBitrateKbps();
+        let targetRateStr = 'Copy';
+        if (rateMode === 'crf') targetRateStr = `CRF ${getEffectiveCrf()} (~${Math.round(est.midKbps)} kbps est.)`;
+        else if (rateMode !== 'copy') targetRateStr = `${state.targetVideoBitrate} kbps (${rateMode.toUpperCase()})`;
+        document.getElementById('sumBitrate').textContent = `${srcV} kbps → ${targetRateStr}`;
+
+        const audStr = state.audCodec === 'none' ? 'No Audio' : (state.audCodec === 'copy' ? 'copy' : `${state.audCodec} ${state.audCodec === 'flac' ? 'lossless' : state.audBitrate + 'k'}`);
+        document.getElementById('sumAudio').textContent = `${state.srcAudioCodec} ${getSourceAudioBitrateKbps()}k → ${audStr}`;
+
+        const estSizeStr = est.dur <= 0 ? 'Unknown duration'
+          : (est.isRange ? `~${formatSizeMb(est.minMb)}–${formatSizeMb(est.maxMb)}` : `~${formatSizeMb(est.midMb)}`) +
+            (est.reductionPct !== null ? ` (${est.reductionPct >= 0 ? '-' + est.reductionPct : '+' + Math.abs(est.reductionPct)}%)` : '');
+        document.getElementById('sumSize').textContent = `${formatSizeMb(est.effectiveSrcMb)} → ${estSizeStr}`;
+
+        // Command Outputs
+        document.getElementById('cmdOutputSidebar').textContent = cmdRes.commandText;
+        document.getElementById('cmdOutputMain').textContent = cmdRes.commandText;
+
+        const thumbSection = document.getElementById('thumbCmdSection');
+        if (cmdRes.thumbCommand) {
+          thumbSection.classList.remove('hidden');
+          document.getElementById('thumbCmdMain').textContent = cmdRes.thumbCommand;
+        } else {
+          thumbSection.classList.add('hidden');
+        }
+
+        // Warnings
+        const warnHtml = cmdRes.warnings.map(w => `<div class="note-box note-err" style="margin-top:0;margin-bottom:10px;">${escapeHtml(w)}</div>`).join('');
+        document.getElementById('sidebarWarnings').innerHTML = warnHtml;
+        document.getElementById('cmdWarningsMain').innerHTML = warnHtml;
+
+        // Command Translator Table
+        document.getElementById('explainCountLabel').textContent = cmdRes.explanations.length + ' active parameters';
+        document.getElementById('explainTableBody').innerHTML = cmdRes.explanations.map(ex => `
+          <tr>
+            <td><code class="mono" style="color:var(--accent); white-space:nowrap;">${escapeHtml(ex.param)}</code></td>
+            <td style="color:var(--text-primary);">${escapeHtml(ex.meaning)}</td>
+            <td style="color:var(--text-secondary);">${escapeHtml(ex.quality)}</td>
+            <td style="color:var(--text-secondary);">${escapeHtml(ex.size)}</td>
+            <td style="color:var(--text-secondary);">${escapeHtml(ex.speed)}</td>
+          </tr>
+        `).join('');
+      }
+
+      function renderAnalysisTab() {
+        // 1. Diagnostics
+        const findings = runDiagnosticAnalysis();
+        document.getElementById('autoAnalysisFindings').innerHTML = findings.map(f => {
+          const cls = f.level === 'err' ? 'note-err' : (f.level === 'warn' ? 'note-warn' : 'note-ok');
+          return `<div class="note-box ${cls}" style="margin-top:0;"><strong>${escapeHtml(f.title)}:</strong> ${escapeHtml(f.text)}</div>`;
+        }).join('');
+
+        // 2. Three Recommended Profiles
+        const profiles = generateThreeProfiles();
+        const grid = document.getElementById('recommendedProfilesGrid');
+        grid.innerHTML = '';
+        profiles.forEach(p => {
+          const card = document.createElement('div');
+          card.className = 'profile-col' + (p.recommended ? ' recommended' : '');
+          const rateDisp = p.bitrate ? `Two-Pass ${p.bitrate} kbps` : `CRF ${p.crf}`;
+          card.innerHTML = `
+            <div>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <strong style="font-size:14px;">${escapeHtml(p.badge)}</strong>
+                ${p.recommended ? '<span style="font-size:11px; color:var(--accent); font-weight:600;">Best Match</span>' : ''}
+              </div>
+              <div class="kv-list">
+                <div class="kv-row"><span>Video Codec</span><span>${escapeHtml(p.codec)}</span></div>
+                <div class="kv-row"><span>Rate Control</span><span>${escapeHtml(rateDisp)}</span></div>
+                <div class="kv-row"><span>Preset</span><span>${escapeHtml(p.preset)}</span></div>
+                <div class="kv-row"><span>Resolution</span><span>${escapeHtml(p.resLabel)}</span></div>
+                <div class="kv-row"><span>FPS</span><span>${escapeHtml(p.fpsLabel)}</span></div>
+                <div class="kv-row"><span>Pixel Format</span><span>${escapeHtml(p.pixFmt)}</span></div>
+                <div class="kv-row"><span>Audio</span><span>${escapeHtml(p.audCodec + ' ' + p.audBitrate + 'k')}</span></div>
+                <div class="kv-row"><span>Est. Output</span><span>${escapeHtml(p.estSize)}</span></div>
+                <div class="kv-row"><span>Encode Speed</span><span>${escapeHtml(p.encodeTime)}</span></div>
+              </div>
+              <div class="note-box" style="font-size:11px;">
+                <strong>Compatibility:</strong> ${escapeHtml(p.compatNote)}<br><br>
+                <strong>Why these settings:</strong>
+                <ul style="padding-left:16px; margin-top:4px;">
+                  ${p.explanations.map(e => `<li>${escapeHtml(e)}</li>`).join('')}
+                </ul>
+              </div>
+            </div>
+          `;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn btn-primary btn-sm';
+          btn.textContent = 'Apply & Generate Command';
+          btn.onclick = () => {
+            state.vidCodec = p.codec;
+            if (p.bitrate) {
+              state.qualityMode = 'advanced';
+              state.advRateMode = 'twopass';
+              state.targetVideoBitrate = p.bitrate;
+            } else {
+              state.qualityMode = 'advanced';
+              state.advRateMode = 'crf';
+              state.crfValue = p.crf;
+            }
+            if (p.codec === 'libx264' || p.codec === 'libx265') state.x264Preset = p.preset;
+            state.targetResMode = p.resMode;
+            state.targetFpsMode = p.fpsMode;
+            state.targetPixFmt = p.pixFmt;
+            state.audCodec = p.audCodec;
+            state.audBitrate = p.audBitrate;
+            if (p.codec === 'libvpx-vp9') state.outContainer = 'webm';
+            else if (state.outContainer === 'webm') state.outContainer = 'mp4';
+
+            syncInputsFromState();
+            guessAssumedCrfBitrate();
+            refreshAll();
+            switchTab('command');
+          };
+          card.appendChild(btn);
+          grid.appendChild(card);
+        });
+
+        // 3. Platform Compatibility Matrix
+        const platResults = evaluatePlatformCompatibility();
+        document.getElementById('platformMatrixBody').innerHTML = platResults.map(r => `
+          <tr>
+            <td style="font-weight:600; white-space:nowrap;">${escapeHtml(r.platform.name)}</td>
+            <td style="white-space:nowrap;"><span class="status-text ${r.statusClass}">${escapeHtml(r.status)}</span></td>
+            <td style="color:var(--text-muted); font-size:11px;">${escapeHtml(r.platform.verifiedStatus)}</td>
+            <td style="color:var(--text-secondary);">
+              ${escapeHtml(r.detailText)}
+              <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">${escapeHtml(r.platform.notes)}</div>
+            </td>
+          </tr>
+        `).join('');
+
+        // 4. Output Size Estimator & Target Calculator
+        const est = estimateSizeRange();
+        const rateMode = getEffectiveRateMode();
+        document.getElementById('crfAssumedBitrateWrap').classList.toggle('hidden', rateMode !== 'crf');
+
+        const sizeStr = est.dur <= 0 ? 'Enter source duration > 0'
+          : (est.isRange ? `~${formatSizeMb(est.minMb)} – ${formatSizeMb(est.maxMb)} (Mid: ${formatSizeMb(est.midMb)})` : `~${formatSizeMb(est.midMb)}`);
+
+        document.getElementById('sizeEstimatorDetails').innerHTML = `
+          <div class="kv-row"><span>Effective Duration</span><span>${formatHms(est.dur)} (${est.dur.toFixed(1)}s)</span></div>
+          <div class="kv-row"><span>Source Size (Adjusted)</span><span>${formatSizeMb(est.effectiveSrcMb)}</span></div>
+          <div class="kv-row"><span>Audio Bitrate</span><span>${est.audKbps} kbps</span></div>
+          <div class="kv-row"><span>Estimated Output</span><span>${sizeStr}</span></div>
+          <div class="kv-row"><span>Estimated Reduction</span><span>${est.reductionPct !== null ? est.reductionPct + '%' : 'N/A'}</span></div>
+        `;
+
+        document.getElementById('crfUncertaintyNote').innerHTML = rateMode === 'crf'
+          ? '<strong>CRF Size Uncertainty:</strong> CRF targets visual quality, not a fixed bitrate. Actual output size varies widely (±35% or more) depending on motion complexity, film grain, and scene cuts.'
+          : '<strong>Bitrate Mode Estimate:</strong> Estimates in CBR/ABR/Two-Pass are closely bounded by <code class="mono">(Video + Audio) × Duration</code> plus container muxing overhead.';
+
+        const calc = calculateTargetBitrateForSize();
+        const calcBox = document.getElementById('targetCalcResult');
+        if (calc.videoKbps < 80) {
+          calcBox.className = 'note-box note-err';
+          calcBox.innerHTML = `Target size (${calc.maxMb} MB) over ${formatHms(calc.dur)} is too small for ${calc.audKbps} kbps audio. Increase target size or lower audio bitrate.`;
+        } else {
+          calcBox.className = 'note-box';
+          calcBox.innerHTML = `To fit within <strong>${calc.maxMb} MB</strong> over ${formatHms(calc.dur)} (with ${calc.audKbps} kbps audio &amp; ${state.calcOverheadPct}% overhead):<br>Recommended Avg Video Bitrate = <strong class="mono" style="color:var(--accent);">${calc.videoKbps} kbps</strong>`;
+        }
+      }
+
+      function renderSavedPresets() {
+        const list = getSavedPresets();
+        const container = document.getElementById('savedPresetsList');
+        if (list.length === 0) {
+          container.innerHTML = '<div style="font-size:12px; color:var(--text-muted);">No saved presets yet. Configure settings and save a custom profile here.</div>';
+          return;
+        }
+        container.innerHTML = '';
+        list.forEach((item, idx) => {
+          const row = document.createElement('div');
+          row.className = 'preset-row';
+          const nameSpan = document.createElement('span');
+          nameSpan.textContent = item.name;
+          nameSpan.style.fontWeight = '500';
+          const actions = document.createElement('div');
+          actions.style.display = 'flex';
+          actions.style.gap = '6px';
+
+          const loadBtn = document.createElement('button');
+          loadBtn.type = 'button';
+          loadBtn.className = 'btn btn-sm';
+          loadBtn.textContent = 'Load';
+          loadBtn.onclick = () => {
+            state = Object.assign(getDefaultState(), item.state);
+            syncInputsFromState();
+            refreshAll();
+          };
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn btn-sm btn-danger';
+          delBtn.textContent = 'Delete';
+          delBtn.onclick = () => {
+            openConfirmModal('Delete Preset', `Remove saved preset "${item.name}"?`, () => {
+              const updated = getSavedPresets().filter((_, i) => i !== idx);
+              saveUserPresets(updated);
+              renderSavedPresets();
+            });
+          };
+
+          actions.appendChild(loadBtn);
+          actions.appendChild(delBtn);
+          row.appendChild(nameSpan);
+          row.appendChild(actions);
+          container.appendChild(row);
+        });
+      }
+
+      function refreshAll() {
+        enforceBuildCapabilities();
+        updateConditionalVisibility();
+        renderSummaryAndCommands();
+        renderAnalysisTab();
+        renderSavedPresets();
+      }
+
+      function switchTab(tabName) {
+        state.activeTab = tabName;
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('hidden', p.id !== 'tab-' + tabName));
+      }
+
+      function copyText(text, btn) {
+        const orig = btn.textContent;
+        const markDone = () => {
+          btn.textContent = 'Copied!';
+          setTimeout(() => { btn.textContent = orig; }, 1600);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(markDone).catch(() => fallbackCopy(text, markDone));
+        } else {
+          fallbackCopy(text, markDone);
+        }
+      }
+
+      function fallbackCopy(text, cb) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        cb();
+      }
+
+      function downloadFile(filename, content, mimeType) {
+        const blob = new Blob([content], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      /* ======================================================================
+         MODULE 11: EVENT WIRING & INITIALIZATION
+         ====================================================================== */
+      DIRECT_BINDINGS.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const evt = (el.type === 'checkbox' || el.tagName === 'SELECT') ? 'change' : 'input';
+        el.addEventListener(evt, () => {
+          if (el.type === 'checkbox') state[id] = el.checked;
+          else state[id] = el.value;
+
+          // Keyframe interval helper -> calculates GOP (-g)
+          if (id === 'advKeyframeSec') {
+            const sec = Number(el.value);
+            if (sec > 0) {
+              state.advGop = String(Math.round(sec * getEffectiveTargetFps()));
+              document.getElementById('advGop').value = state.advGop;
+            }
+          }
+
+          // Auto-align container when VP9 or AV1 chosen
+          if (id === 'vidCodec' && el.value === 'libvpx-vp9' && state.outContainer === 'mp4') {
+            state.outContainer = 'webm';
+            if (state.audCodec === 'aac') state.audCodec = 'opus';
+            syncInputsFromState();
+          }
+
+          // Re-guess CRF bitrate heuristic when codec, quality, res, or fps changes
+          if (['vidCodec', 'simpleQuality', 'crfValue', 'targetResMode', 'customResW', 'customResH', 'targetFpsMode', 'customFpsVal', 'srcWidth', 'srcHeight', 'srcFps', 'srcVideoBitrateVal', 'srcVideoBitrateUnit'].includes(id)) {
+            guessAssumedCrfBitrate();
+          }
+
+          refreshAll();
+        });
+      });
+
+      // Navigation tabs
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      // Quality mode segmented toggle
+      document.querySelectorAll('[data-qmode]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.qualityMode = btn.dataset.qmode;
+          syncInputsFromState();
+          guessAssumedCrfBitrate();
+          refreshAll();
+        });
+      });
+
+      // Shell segmented toggles (sync across sidebar & Command tab)
+      document.querySelectorAll('[data-shell]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.shell = btn.dataset.shell;
+          syncInputsFromState();
+          refreshAll();
+        });
+      });
+
+      // Priority checkboxes
+      document.querySelectorAll('.pri-chk').forEach(chk => {
+        chk.addEventListener('change', () => {
+          state.priorities = Array.from(document.querySelectorAll('.pri-chk:checked')).map(c => c.value);
+          refreshAll();
+        });
+      });
+
+      // Multi-audio checkboxes
+      document.querySelectorAll('.multi-aud-chk').forEach(chk => {
+        chk.addEventListener('change', () => {
+          state.multiAudioTracks = Array.from(document.querySelectorAll('.multi-aud-chk:checked')).map(c => c.value);
+          refreshAll();
+        });
+      });
+
+      // File Dropzone & Picker
+      const dropzone = document.getElementById('fileDropzone');
+      const fileInput = document.getElementById('fileInput');
+      dropzone.addEventListener('click', () => fileInput.click());
+      dropzone.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
+      });
+      dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
+      dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+      dropzone.addEventListener('drop', e => {
+        e.preventDefault();
+        dropzone.classList.remove('dragover');
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+          inspectLocalFile(e.dataTransfer.files[0]);
+        }
+      });
+      fileInput.addEventListener('change', () => {
+        if (fileInput.files && fileInput.files[0]) inspectLocalFile(fileInput.files[0]);
+      });
+
+      // FFprobe JSON Actions
+      document.getElementById('btnCopyFfprobe').addEventListener('click', function () {
+        copyText(document.getElementById('ffprobeCmdPreview').textContent, this);
+      });
+      document.getElementById('btnParseFfprobe').addEventListener('click', () => {
+        parseFfprobeJson(document.getElementById('ffprobeJsonInput').value);
+      });
+      document.getElementById('btnClearFfprobe').addEventListener('click', () => {
+        document.getElementById('ffprobeJsonInput').value = '';
+        document.getElementById('ffprobeStatus').classList.add('hidden');
+      });
+      document.getElementById('btnLoadSampleFfprobe').addEventListener('click', () => {
+        const sample = {
+          streams: [
+            {
+              index: 0, codec_name: 'h264', profile: 'High', codec_type: 'video',
+              width: 3840, height: 2160, pix_fmt: 'yuv420p', color_space: 'bt709',
+              r_frame_rate: '60000/1001', avg_frame_rate: '60000/1001',
+              bit_rate: '18500000', bits_per_raw_sample: '8', nb_frames: '7192'
+            },
+            {
+              index: 1, codec_name: 'aac', codec_type: 'audio',
+              sample_rate: '48000', channels: 2, bit_rate: '192000'
+            }
+          ],
+          format: {
+            filename: 'C:\\Videos\\sample_4k_60fps.mp4',
+            format_name: 'mov,mp4,m4a,3gp,3g2,mj2',
+            duration: '120.000000',
+            size: '280500000',
+            bit_rate: '18700000'
+          }
+        };
+        document.getElementById('ffprobeJsonInput').value = JSON.stringify(sample, null, 2);
+        parseFfprobeJson(document.getElementById('ffprobeJsonInput').value);
+      });
+
+      // Reset Filters
+      document.getElementById('btnResetFilters').addEventListener('click', () => {
+        const def = getDefaultState();
+        ['fltCropPreset', 'cropW', 'cropH', 'cropX', 'cropY', 'fltRotate', 'fltHflip', 'fltVflip', 'fltBrightness', 'fltContrast', 'fltSaturation', 'fltGrayscale', 'fltDenoise', 'fltSharpen'].forEach(k => {
+          state[k] = def[k];
+        });
+        syncInputsFromState();
+        refreshAll();
+      });
+
+      // Copy & Download Actions
+      const doCopyMainCmd = function () {
+        const res = generateFFmpegCommands();
+        const combined = res.thumbCommand ? res.commandText + '\n\n# Thumbnail:\n' + res.thumbCommand : res.commandText;
+        copyText(combined, this);
+      };
+      document.getElementById('btnTopCopy').addEventListener('click', doCopyMainCmd);
+      document.getElementById('btnSideCopy').addEventListener('click', doCopyMainCmd);
+      document.getElementById('btnMainCopy').addEventListener('click', doCopyMainCmd);
+
+      document.getElementById('btnDownloadBat').addEventListener('click', () => {
+        const res = generateFFmpegCommands();
+        const prevShell = state.shell;
+        state.shell = 'cmd';
+        const cmdRes = generateFFmpegCommands();
+        state.shell = prevShell;
+        let bat = '@echo off\r\nchcp 65001 >nul\r\n' + cmdRes.commandText.replace(/\n/g, '\r\n') + '\r\n';
+        if (cmdRes.thumbCommand) bat += cmdRes.thumbCommand + '\r\n';
+        bat += 'pause\r\n';
+        downloadFile('encode_video.bat', bat, 'application/x-bat;charset=utf-8');
+      });
+
+      document.getElementById('btnDownloadTxt').addEventListener('click', () => {
+        const res = generateFFmpegCommands();
+        let txt = res.commandText + '\n';
+        if (res.thumbCommand) txt += '\nThumbnail Command:\n' + res.thumbCommand + '\n';
+        downloadFile('ffmpeg_command.txt', txt, 'text/plain;charset=utf-8');
+      });
+
+      document.getElementById('btnTopDownloadHtml').addEventListener('click', async () => {
+        if (window.location.protocol.startsWith('http')) {
+          try {
+            const resp = await fetch('./video-encoding-advisor.html');
+            if (resp.ok) {
+              const text = await resp.text();
+              downloadFile('video-encoding-advisor.html', text, 'text/html;charset=utf-8');
+              return;
+            }
+          } catch (e) {}
+        }
+        const clone = document.documentElement.cloneNode(true);
+        clone.querySelectorAll('script[src*="/@vite/"]').forEach(el => el.remove());
+        clone.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-tab') === 'input'));
+        clone.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('hidden', p.id !== 'tab-input'));
+        const html = '<!DOCTYPE html>\n' + clone.outerHTML;
+        downloadFile('video-encoding-advisor.html', html, 'text/html;charset=utf-8');
+      });
+
+      // Reset All with confirmation modal
+      const triggerResetAll = () => {
+        openConfirmModal(
+          'Restore Default Settings',
+          'This will reset all source properties, video/audio settings, filters, and advanced options to defaults. Saved presets in localStorage will remain intact.',
+          () => {
+            const keepTab = state.activeTab;
+            state = getDefaultState();
+            state.activeTab = keepTab;
+            syncInputsFromState();
+            refreshAll();
+          }
+        );
+      };
+      document.getElementById('btnSideReset').addEventListener('click', triggerResetAll);
+      document.getElementById('btnMainReset').addEventListener('click', triggerResetAll);
+
+      // Modal wiring
+      document.getElementById('btnConfirmCancel').addEventListener('click', closeConfirmModal);
+      document.getElementById('btnConfirmOk').addEventListener('click', () => {
+        if (typeof confirmCallback === 'function') confirmCallback();
+        closeConfirmModal();
+      });
+      document.getElementById('confirmModal').addEventListener('click', e => {
+        if (e.target.id === 'confirmModal') closeConfirmModal();
+      });
+
+      // Platform Editor
+      const platPanel = document.getElementById('platformEditorPanel');
+      const platEditor = document.getElementById('platformJsonEditor');
+      platEditor.value = JSON.stringify(platformProfiles, null, 2);
+
+      document.getElementById('btnTogglePlatformEditor').addEventListener('click', () => {
+        platPanel.classList.toggle('hidden');
+        platEditor.value = JSON.stringify(platformProfiles, null, 2);
+      });
+
+      document.getElementById('btnSavePlatforms').addEventListener('click', () => {
+        const st = document.getElementById('platformEditorStatus');
+        st.classList.remove('hidden', 'note-ok', 'note-err');
+        try {
+          const parsed = JSON.parse(platEditor.value);
+          if (!Array.isArray(parsed)) throw new Error('Root must be a JSON array.');
+          platformProfiles = parsed;
+          try { localStorage.setItem('vea_platform_profiles_v1', JSON.stringify(parsed)); } catch (e) {}
+          st.classList.add('note-ok');
+          st.textContent = 'Platform profiles updated and saved to localStorage.';
+          refreshAll();
+        } catch (err) {
+          st.classList.add('note-err');
+          st.textContent = 'Invalid JSON: ' + err.message;
+        }
+      });
+
+      document.getElementById('btnResetPlatforms').addEventListener('click', () => {
+        platformProfiles = JSON.parse(JSON.stringify(DEFAULT_PLATFORM_PROFILES));
+        try { localStorage.removeItem('vea_platform_profiles_v1'); } catch (e) {}
+        platEditor.value = JSON.stringify(platformProfiles, null, 2);
+        const st = document.getElementById('platformEditorStatus');
+        st.classList.remove('hidden', 'note-err');
+        st.classList.add('note-ok');
+        st.textContent = 'Default platform profiles restored.';
+        refreshAll();
+      });
+
+      // Estimator Actions
+      document.getElementById('btnAutoGuessCrfBitrate').addEventListener('click', () => {
+        guessAssumedCrfBitrate();
+        refreshAll();
+      });
+
+      document.getElementById('btnApplyTargetBitrate').addEventListener('click', () => {
+        const calc = calculateTargetBitrateForSize();
+        if (calc.videoKbps < 80) return;
+        state.qualityMode = 'advanced';
+        state.advRateMode = 'twopass';
+        state.targetVideoBitrate = calc.videoKbps;
+        if (state.vidCodec === 'copy') state.vidCodec = 'libx264';
+        syncInputsFromState();
+        refreshAll();
+        switchTab('command');
+      });
+
+      // LocalStorage Presets
+      document.getElementById('btnSavePreset').addEventListener('click', () => {
+        const nameInput = document.getElementById('newPresetName');
+        const name = nameInput.value.trim();
+        if (!name) return;
+        const list = getSavedPresets();
+        list.push({ name, state: JSON.parse(JSON.stringify(state)) });
+        saveUserPresets(list);
+        nameInput.value = '';
+        renderSavedPresets();
+      });
+
+      // Initial Boot
+      syncInputsFromState();
+      refreshAll();
+    })();
+  </script>
+</body>
+</html>

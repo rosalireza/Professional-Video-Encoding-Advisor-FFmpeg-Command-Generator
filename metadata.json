@@ -1,0 +1,6 @@
+{
+  "name": "FFmpeg Command Studio",
+  "description": "سازنده تعاملی دستورات FFmpeg و مرجع ساده و آفلاین تنظیم کیفیت و ادیت ویدیو",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
